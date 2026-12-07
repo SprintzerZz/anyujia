@@ -1,177 +1,148 @@
-# 盒子IM
+# 安寓家（Anyujia）
 
-![MIT协议](https://img.shields.io/badge/license-MIT-red)
-[![star](https://gitee.com/bluexsx/box-im/badge/star.svg)](https://gitee.com/bluexsx/box-im)
-[![star](https://img.shields.io/github/stars/bluexsx/box-im.svg?style=flat&logo=GitHub)](https://github.com/bluexsx/box-im)
-<a href="#加入交流群"><img src="https://img.shields.io/badge/交流群-green.svg?style=plasticr"></a>
+![License](https://img.shields.io/badge/license-MIT-blue)
+![JDK](https://img.shields.io/badge/JDK-17-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-brightgreen)
+![Netty](https://img.shields.io/badge/Netty-4.1-blueviolet)
+![Vue](https://img.shields.io/badge/Vue-3.5%20%2B%20TS-42b883)
+![Base](https://img.shields.io/badge/Based%20on-box--im-lightgrey)
 
-盒子IM 是一个类似微信效果的即时通讯系统，不依赖任何第三方收费组件。
+**安寓家（Anyujia）** 是基于开源即时通讯项目 [bluexsx/box-im](https://github.com/bluexsx/box-im)（MIT 协议）进行深度二次开发的全栈租房即时通讯平台。在完整保留原版私聊、群聊、离线消息、音视频通话（WebRTC）与多端同步能力的基础上，围绕**高并发 IM 内核演进**、**租房业务闭环**与**面向外部 AI Agent 的开放平台能力**进行了系统级重构与扩展。
 
-- 支持私聊、群聊、离线消息、语音 / 图片 / 文件、已读未读、群 @ 等功能
-- 支持音视频通话，基于原生 WebRTC 实现，不依赖收费第三方 SDK
-- uniapp 端兼容 App、H5、微信小程序，可与 Web 端同时在线，支持消息同步
-- 后端采用 Spring Boot + Netty，网页端用 Vue，移动端用 uniapp
-- 服务器支持集群化部署，具备良好的横向扩展能力
+---
 
-技术文档：https://www.yuque.com/u1475064/mufu2a
+## 核心特性与二次开发亮点
 
-## 管理后台
+### 1. IM 高并发与可靠性演进
 
-管理后台为**独立仓库**，提供用户、群组、消息、敏感词等后台能力。建议先完成本仓库业务服务的启动，再按后台仓库文档搭建管理端。
+* **Kafka 集群转发与节点治理**：
+  * 私聊、群聊、系统消息按目标 `serverId` 路由至独立单分区 Kafka Topic，保证单节点有序推送；推送类消息失败直接进入 `.dlq` 死信队列避免重复推送，其余消息重试后进死信。
+  * 发送回执、用户上下线事件与客户端送达 ACK 使用多分区共享 Topic（默认 `KAFKA_SHARED_PARTITIONS=4`），支持 `im-platform` 多实例分摊消费。
+  * `im-server` 通过心跳标记 `im:server:alive:${serverId}` 维护存活，由 `NodeTopicCleanTask` 定时清理过期节点 Topic 与消费组。
+* **私聊 / 群聊写前暂存与异步批量入库**：
+  * `PrivateMessageBatchStore` 与 `GroupMessageBatchStore` 通过单段 **Redis Lua** 原子分配全局消息 ID、会话/群内 `seq_no` 并写入待落库暂存区（Hash + ZSet），消除会话/群级分布式锁与同步 `INSERT` 瓶颈。
+  * 后台定时任务每 `100ms` 批量写入最多 `500` 条到 MySQL（显式主键 + `ON DUPLICATE KEY UPDATE` 幂等兜底），入库成功后清理暂存；历史/离线查询与撤回会处理或先冲刷待写暂存。
+* **客户端送达回执（Delivery ACK）与离线推送兜底**：
+  * 开启 `im.message.delivery-ack.enabled=true` 后，客户端通过 WebSocket `cmd=7` 回报送达（每批最多 200 条），经 Kafka 异步批量推进消息状态为 `DELIVERED`。
+  * `DeliveryAckTracker` 在 Redis ZSet 中登记超时检查，超时未回执按终端补推（默认超时 15s、最多重试 2 次），重试耗尽后 APP 端自动触发 uni-push 2.0 离线推送（`OfflinePushService` + `UniPushClient`）。
+* **高并发已读未读与群回执合并防抖**：
+  * `ReadPositionStore` 使用 **Redis Lua** 原子推进私聊/群聊已读游标（`newId > oldId` 单调不回退、无锁防并发乱序），仅在游标真正推进时触发多端 `READED` 同步与对方 `RECEIPT` 回执。
+  * 私聊已读剥离全局批量锁，合并脏区间后由 `200ms` 后台任务区间更新 MySQL（刷库前校验待写队列下界防止 `UPDATE` 早于 `INSERT`），离线与历史拉取自动叠加 Redis 最新水位线保障读己所写一致。
+  * 群聊已读 `500ms` 异步批量 `UPSERT (GREATEST)` 持久化至 `im_group_read_position`（缓存缺失时 Lua 无覆盖回源 + 24h 防穿透）；群回执按 `300ms` 时间窗口原子合并，消除大群同时打开时的 `HGETALL` 与推送风暴。
+  * 交互式链路时序图见 [doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)。
+* **Netty 网关与 K8s 优雅下线**：
+  * WS/TCP 编码器复用 `EncodedSendInfo`（群消息一次序列化、所有接收者共享字节），提升大群扇出能力；调整 `SO_BACKLOG=1024`，支持 `websocket.extra-ports` 多端口扩展。
+  * 提供独立健康探针端口与 `GracefulShutdown`：收到 `SIGTERM` 后置未就绪、停接新连接并向已登录客户端广播 `cmd=6` 打散重连，详见 [deploy/README.md](deploy/README.md)。
+* **风控与数据治理**：
+  * 支持用户黑名单拦截、基于 Redis 滑动窗口的私聊/群聊/加好友频控（`RateLimiter`）、`XssUtil` 关键字预筛优化，以及冷热消息定时归档任务（`MessageArchiveTask`，默认保留最近 180 天在主表，超期迁入 `*_archive`）。
 
-- Gitee：https://gitee.com/bluexsx/box-im-admin
-- GitHub：https://github.com/bluexsx/box-im-admin
+### 2. 租房业务闭环（移动端 + Web 管理端）
 
-## 近期重大更新
+* **房源与找房**：房源发布/编辑、多维筛选与地图找房、房源收藏、评价与评分统计、违规举报（`im-uniapp/pages/house/`）。
+* **房东与运营管理**：房东资质申请与后台审核、租房数据统计与运营管理视图（`im-web/src/views/RentAdminView.vue`）。
+* **看房与在线签约**：在线预约看房、租赁合同发起/签署（内置手写签名板 `sign-pad` 与服务端 PDF 合同生成 `ContractPdfGenerator`）。
+* **IM 业务融合**：由服务端生成房源卡片、预约卡片与合同卡片消息（`RentMessageSender`，禁止客户端伪造卡片类型），结合站内通知形成完整沟通—看房—签约闭环。
 
-- 网页端技术框架升级至 Vue3 + Vite + TS
-- 正式兼容纯血华为鸿蒙 App
-- 本地消息重构，采用 IndexedDB / SQLite 存储本地消息
+### 3. 开放平台（Open Platform · 对接外部 Agent）
 
-## 在线体验
+面向外部个人 AI 助手（如租房法律分析 Agent）提供标准、脱敏、可控的数据与事件开放能力（通过 `open-platform.enabled=true` 按需启用）：
 
-| 终端     | 说明                                                                                                   |
-|--------|------------------------------------------------------------------------------------------------------|
-| Web    | https://www.boximchat.com                                                                            |
-| 安卓 App | https://www.boximchat.com/download/boxim.apk                                                         |
-| iOS App | 已上架 App Store，搜索「盒子IM」即可下载                                                                           |
-| 微信小程序  | 已上架，搜索「盒子IM」即可进入                                                                                     |
-| H5     | https://www.boximchat.com/h5/ <br> ![H5二维码](%E6%88%AA%E5%9B%BE/h5%E4%BA%8C%E7%BB%B4%E7%A0%81.png) |
+* **OAuth2 + PKCE 授权鉴权**：提供授权确认页（`/open/oauth/consent`）、授权码换取 Token、Refresh Token 与细粒度 Scope 校验（`@RequireOpenScopes`：`rent:profile.read`、`rent:contract.read`、`rent:house.read`、`rent:chat.read`、`rent:landlord_credit.read`、`rent:appointment.read`）。
+* **脱敏只读业务与证据接口（`/open/v1/rent/**`）**：支持拉取授权租客信息、脱敏租赁合同列表、看房预约、脱敏房东信用画像，以及一键拉取**四维分析证据包**（`/contracts/{contractId}/evidence-bundle`：房东脱敏信用 + 房源 + 合同 + 私聊记录）。
+* **Webhook 可靠投递**：基于 `OpenWebhookOutbox` 实现事务落表与异步抢占投递（`OpenWebhookService`），及时向外部订阅端推送业务状态变更。
 
-**体验账号：** 张三 / Aa888999 、李四 / Aa888999
+---
 
-**说明：**
+## 内网实测压测数据摘要
 
-1. **请勿利用测试账号辱骂他人、发布低俗内容**
-2. 为防止有人利用演示环境进行非法用途，演示环境注册通道已关闭
-3. 演示环境部署的是商业版本，与开源版本功能存在一定差异，具体请参考：  
-   https://www.yuque.com/u1475064/imk5n2/qtezcg32q1d0dr29#SbvXq
+完整压测环境、复现脚本与问题排查记录见 [deploy/bench/README.md](deploy/bench/README.md)（测试时间：2026-11-10，腾讯云同可用区单台 8C16G 服务机全栈同机部署，另配 1 台 8C16G Go 压测机 `boxbench`）：
 
-## 性能测试
+| 压测维度 | 核心结果 | 说明 |
+| :--- | :--- | :--- |
+| **私聊吞吐（1000 在线，全量 ACK）** | `5,058 → 7,067 msg/s（+40%）` | 30 万条 0 丢失 / 0 重复；25,000 会话 `seq` 0 重复 / 0 断档 / 0 倒置；限速 2000/s 时 e2e p99 `14.8 ms` |
+| **群聊扇出（1000 / 3000 人大群）** | 推送 `~8 万 → ~22 万条/s` | `EncodedSendInfo` 一次序列化优化后，e2e p99 从十几秒降至 `1~5 s`，0 丢失 |
+| **单机长连接容量** | `300,000` 并发长连接 | 2,000/s 建连 0 失败，保持 90–120s 0 断开；20s 心跳稳态 CPU ~110%，老年代约 1 GB（约 3.5 KB/连接） |
 
-- 压测模拟器：https://gitee.com/bluexsx/box-im-simulator
-- 性能测试文档：https://www.yuque.com/u1475064/mufu2a/yhcxi9i6yqbkmm54
+> 注：以上压测数据基于 2026-11-10 当时版本测得；此后仓库已继续补充 `GroupMessageBatchStore`（群消息写前暂存批量落库）与 `ReadPositionStore`（已读游标 Lua 推进与群回执防抖），尚未在同环境重跑压测。
 
-## 付费服务
-
-- 商业版：https://www.yuque.com/u1475064/imk5n2/qtezcg32q1d0dr29
-- 代部署：https://www.yuque.com/u1475064/imk5n2/qgq5cvgmavallqnl
+---
 
 ## 项目结构
 
-### 租房法律助手
+```text
+.
+├── im-common        # 公共模块（协议模型、枚举、Kafka/Redis 公共封装）
+├── im-client        # 消息推送客户端 SDK（与 im-server 通过 Kafka/Redis 协作）
+├── im-server        # Netty 长连接推送网关（WebSocket/TCP、健康探针、优雅下线）
+├── im-platform      # 核心业务平台（IM 业务、租房模块、开放平台）
+├── im-web           # Web 客户端与运营管理端（Vue 3 + TypeScript + Vite）
+├── im-uniapp        # 移动端（uni-app，支持 App / H5 / 微信小程序）
+├── db               # MySQL 基础建表脚本与按模块拆分的增量迁移 SQL
+├── deploy           # Docker / Kubernetes / Nginx 部署配置与 boxbench 压测工具
+└── doc              # 交互式链路时序图（如 im_read_receipt_flow.html）与技术资料
+```
 
-已接入租赁合同审查、法规检索、异步追问及人工复核。Web 左侧「法律」、移动端「我的 → 租房法律助手」可进入。首次使用先执行 Legal 数据库迁移，再为 `im-platform` 设置 `LEGAL_ENABLED=true`；完整配置和业务映射见 [接入说明](docs/legal-agent.md)。
+---
 
-| 模块 | 功能 |
-|------|------|
-| im-platform | 业务平台服务，负责处理来自用户的业务请求（HTTP） |
-| im-server | 消息推送服务，不依赖业务，负责将消息推送给用户（WS） |
-| im-client | 消息推送 SDK，其他服务可集成此 SDK 与 im-server 通信 |
-| im-common | 公共包，后端服务均依赖此包 |
-| im-web | Web 页面 |
-| im-uniapp | uniapp 页面，可打包成 App、H5、微信小程序 |
+## 快速开始
 
-## 消息推送方案
+### 1. 基础环境要求
 
-私聊消息发送时先生成数据库消息 ID，并写入 Redis 暂存区；`im-platform` 每 100 毫秒最多批量写入 100 条到 MySQL。写入成功后才清理暂存记录，失败会重试；数据库用消息 ID 去重。撤回、已读会处理尚未入库的消息，查询历史和离线消息前会先冲刷暂存区。按消息或会话删除使用预生成 ID 记录删除位置。
+* **JDK**：17（Windows 下可先执行 `. .\build-env.ps1` 切换至 JDK 17）
+* **Maven**：3.9+
+* **Node.js**：>= 18.0.0
+* **MySQL**：8.0
+* **Redis**：6.2+（生产环境建议开启持久化与 `noeviction` 策略，防止写前暂存消息丢失）
+* **Kafka**：3.x（默认连接 `localhost:9092`，可通过 `KAFKA_BOOTSTRAP_SERVERS` 配置）
+* **对象存储**：默认开发配置使用 MinIO（亦支持阿里云 OSS、腾讯云 COS、华为云 OBS、七牛云，见 `im-platform/src/main/resources/application-dev.yml`）
 
-生产环境应为 Redis 开启持久化并使用不驱逐键的内存策略；消息在 MySQL 落库前以 Redis 为唯一持久副本，Redis 数据丢失会导致这段时间的消息丢失。需监控 `im:message:private:pending:ids` 的长度和批量入库失败日志。
+### 2. 初始化数据库
 
-当消息的发送者和接收者连的不是同一个 server 时，消息无法直接推送，因此设计了支持跨节点推送的方案：
+1. 在 MySQL 中创建数据库（默认开发环境库名为 `im_platform_open`，可在 `application-dev.yml` 中调整）。
+2. 执行基础建表脚本：[db/im-platform.sql](db/im-platform.sql)（已包含归档表、黑名单、推送设备与群已读游标表）。
+3. 按需执行 `db/更新脚本/` 下的增量脚本：
+   * **租房业务**：依次执行 `v_rent_1.0.sql` → `v_rent_2.0.sql` → `v_rent_3.0.sql` → `v_rent_4.0_ref_house_id.sql`
+   * **开放平台**（启用 `open-platform.enabled=true` 时）：依次执行 `v_open_1.0.sql` → `v_open_1.1_outbox_claim.sql`
+   * **老库平滑升级**（如已有旧版 box-im 库）：按需补齐 `v_4.1_message_archive.sql` ~ `v_4.4_group_read_position.sql`
 
-![消息推送集群化](%E6%88%AA%E5%9B%BE/%E6%B6%88%E6%81%AF%E6%8E%A8%E9%80%81%E9%9B%86%E7%BE%A4%E5%8C%96.jpg)
-
-- 私聊、群聊、系统消息按 `serverId` 投递到 Kafka topic；每个 im-server 只消费自己的 topic。推送类消息失败不重试、直接进入对应的 `.dlq` topic，避免重复推送；其余消息重试 2 次后进入 `.dlq`
-- 发送回执、上下线事件和强制下线命令也通过 Kafka 转发；Redis 继续记录用户连接所在的 im-server 和在线状态
-- 管理后台在独立仓库中仍向 Redis 写入封禁、解封命令；这三个外部命令队列暂时保留 Redis 消费者
-- 每个服务节点的转发 topic 使用单分区保持原有队列顺序，由节点在启动 ws 服务前创建；节点 ID 每次重启递增，im-server 通过 `im:server:alive:${serverId}` 心跳标记存活，并定时删除下线超过在线超时时间（600 秒）再加 5 分钟的节点 topic 和消费组
-- 发送回执和上下线事件是多个 im-platform 实例共享的 topic，默认 4 个分区（`KAFKA_SHARED_PARTITIONS`），多实例可分摊消费；上下线事件按用户 ID 分区，保证同一用户的事件有序
-- 消费端按批拉取（`KAFKA_CONSUMER_MAX_POLL_RECORDS`，默认 100），整批处理后提交位点
-- im-platform 投递消息时同步等待 broker 确认，失败会抛出异常（超时 `KAFKA_SEND_TIMEOUT_MS`，默认 5000 毫秒）；im-server 在 Netty 线程上异步投递，失败记录错误日志。所有投递都经单独的发送线程执行，Kafka 不可用时最多阻塞该线程 `KAFKA_PRODUCER_MAX_BLOCK_MS`（默认 5000 毫秒），不会阻塞 Netty 线程
-
-Kafka Producer 按 partition 原生批量发送。默认 `batch.size=65536` 字节、`linger.ms=10` 毫秒，可通过 `KAFKA_PRODUCER_BATCH_BYTES` 和 `KAFKA_PRODUCER_LINGER_MS` 调整。批量条数取决于消息大小与同一 topic 的流量，不固定为 20～50 条；低流量时最多增加约 10 毫秒的等待时间。上线后应结合 producer 的 batch-size-avg、request-rate 与消息端到端延迟指标调参。
-
-从 Redis 转发队列切换时，先停止旧版本写入并排空私聊、群聊、系统消息的节点转发 List，以及 `im:result:*`、`im:user:event`、`im:user:force_logout:*` 的旧 List，再启动 Kafka 版本；旧 List 中的消息不会自动迁移。私聊批量入库的 Redis 暂存区不属于这次转发队列迁移。
-
-## 本地启动
-
-### 1. 安装运行环境
-
-- Node：v18.19.0
-- JDK：17
-- Maven：3.9.6
-- MySQL：8.0（账号密码均为 `root` / `root`），创建名为 `im_platform` 的数据库，并执行 `db/im_platfrom.sql` 脚本
-- Redis：6.2
-- Kafka：默认连接 `localhost:9092`；可通过 `KAFKA_BOOTSTRAP_SERVERS` 配置，集群部署时通过 `KAFKA_REPLICATION_FACTOR` 配置 topic 副本数
-- MinIO：RELEASE.2024-xx，使用默认账号、密码、端口
-
-### 2. 启动后端服务
+### 3. 启动后端服务
 
 ```bash
-mvn clean package
+# 编译打包（Windows PowerShell 请先执行 . .\build-env.ps1）
+mvn clean package -DskipTests
+
+# 启动业务平台（默认 HTTP 端口 8888，探针端口 8889）
 java -jar ./im-platform/target/im-platform.jar
+
+# 启动长连接推送网关（默认 WebSocket 端口 8878，探针端口 8880）
 java -jar ./im-server/target/im-server.jar
 ```
 
-### 3. 启动前端 Web
+### 4. 启动前端 Web
 
 ```bash
 cd im-web
 npm install
-npm run serve
+npm run dev
 ```
 
-访问 http://localhost:8080
+访问 `http://localhost:8080`（Vite 已配置 `/api` 代理至 `http://127.0.0.1:8888`）。
 
-### 4. 启动 uniapp H5
+### 5. 启动移动端 uni-app
 
-将 `im-uniapp` 目录导入 HBuilderX，点击菜单「运行」→「开发环境-h5」
+将 `im-uniapp` 目录导入 HBuilderX，按需配置 `.env.js`，点击「运行」→「运行到浏览器 / App / 小程序」。
 
-访问 http://localhost:5173
+---
 
-## 界面截图
+## 相关文档
 
-**私聊：**
+* Docker / K8s 部署与优雅下线说明：[deploy/README.md](deploy/README.md)
+* 内网高并发压测报告与复现脚本：[deploy/bench/README.md](deploy/bench/README.md)
+* 已读未读与回执优化交互式时序图：[doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)
 
-![私聊](%E6%88%AA%E5%9B%BE/web/%E7%A7%81%E8%81%8A.jpg)
+---
 
-**群聊：**
+## 致谢与开源协议
 
-![群聊](%E6%88%AA%E5%9B%BE/web/%E7%BE%A4%E8%81%8A.jpg)
-
-**群通话（商业版）：**
-
-![群通话](%E6%88%AA%E5%9B%BE/web/%E5%A4%9A%E4%BA%BA%E9%80%9A%E8%AF%9D.jpg)
-
-**好友列表：**
-
-![好友列表](%E6%88%AA%E5%9B%BE/web/%E5%A5%BD%E5%8F%8B.jpg)
-
-**群列表：**
-
-![群列表](%E6%88%AA%E5%9B%BE/web/%E7%BE%A4%E5%88%97%E8%A1%A8.jpg)
-
-**移动端 App：**
-
-![移动端App1](%E6%88%AA%E5%9B%BE/app/1.png)
-
-![移动端App2](%E6%88%AA%E5%9B%BE/app/2.png)
-
-## 加入交流群
-
-从 2026-01-01 开始，我们正式开通了企业微信群（原来的 QQ 群不再开放）：
-
-![交流群二维码](%E6%88%AA%E5%9B%BE/%E7%BE%A4%E4%BA%8C%E7%BB%B4%E7%A0%81.png)
-
-欢迎进群与小伙们一起交流，**申请加群前请务必先 star 哦**
-
-## 点下 star 吧
-
-如果项目对您有帮助，请点亮右上方的 star，支持一下作者吧！
-
-## 说明几点
-
-1. 开源版允许用于商业用途，且不收费，**但切记不要用于任何非法用途**，本软件作者不会为此承担任何责任
-2. 基于本系统二次开发后再次开源的项目，请注明引用出处，以避免引发不必要的误会
-3. 为方便管理，要 PR 的同学请将代码提交到 `v_4.0.0` 分支，作者会在功能上线时合并到 `master` 分支
+* 本项目基于 [bluexsx/box-im](https://github.com/bluexsx/box-im) 二次开发，感谢原作者开源优秀的即时通讯基础框架。
+* 本项目延续原仓库的 **MIT License** 开源协议，仅供学习、研究与合法合规业务使用。

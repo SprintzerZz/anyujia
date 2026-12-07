@@ -15,8 +15,6 @@ management:
       probes:
         enabled: true
 spring:
-  config:
-    import: optional:classpath:application-legal.yml
   lifecycle:
     timeout-per-shutdown-phase: ${SHUTDOWN_PHASE_TIMEOUT:20s}
   profiles:

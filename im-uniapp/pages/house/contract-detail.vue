@@ -59,7 +59,6 @@
 				<view class="notice">请仔细核对合同条款。签署后将生成正式的PDF合同,双方均可下载。</view>
 			</view>
 			<view class="actions">
-				<button v-if="isTenant" @click="onLegalReview()">法律助手审查合同</button>
 				<button v-if="isTenant" type="primary" plain @click="onOpenPersonalAgent()">交由 Personal Agent 法律审合同</button>
 				<template v-if="canSign">
 					<button type="primary" :disabled="processing" @click="onSign()">确认签署</button>
@@ -95,9 +94,6 @@ export default {
 		}
 	},
 	methods: {
-		onLegalReview() {
-			uni.navigateTo({ url: '/pages/house/legal-agent?contractId=' + this.id });
-		},
 		onOpenPersonalAgent() {
 			const deepLink = 'personalagent://review/contract?contract_id=' + encodeURIComponent(String(this.id || ''))
 				+ '&contract_no=' + encodeURIComponent(String(this.c.contractNo || ''))

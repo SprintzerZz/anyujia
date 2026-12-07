@@ -37,7 +37,6 @@
 			<arrow-bar title="浏览足迹" @tap="onCollect('history')"></arrow-bar>
 			<arrow-bar title="看房预约" @tap="onAppointment()"></arrow-bar>
 			<arrow-bar title="我的合同" @tap="onContract()"></arrow-bar>
-			<arrow-bar title="租房法律助手" @tap="onLegalAgent()"></arrow-bar>
 		</bar-group>
 		<bar-group>
 			<arrow-bar title="房东认证" :content="userInfo.isLandlord ? '已认证' : ''" @tap="onLandlordApply()"></arrow-bar>
@@ -59,9 +58,6 @@ export default {
 		return {}
 	},
 	methods: {
-		onLegalAgent() {
-			uni.navigateTo({ url: '/pages/house/legal-agent' });
-		},
 		onModifyInfo() {
 			uni.navigateTo({
 				url: "/pages/mine/mine-edit"

@@ -33,12 +33,6 @@
                   <span class="label">设置</span>
                 </div>
               </router-link>
-              <router-link class="link" to="/home/legal">
-                <div class="menu-item">
-                  <el-icon class="icon"><DocumentChecked /></el-icon>
-                  <span class="label">法律</span>
-                </div>
-              </router-link>
               <router-link v-if="mine.isAdmin" class="link" to="/home/rent-admin">
                 <div class="menu-item">
                   <el-icon class="icon"><DataAnalysis /></el-icon>
@@ -79,7 +73,7 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { DataAnalysis, FullScreen, DocumentChecked } from '@element-plus/icons-vue';
+import { DataAnalysis, FullScreen } from '@element-plus/icons-vue';
 import HeadImage from '@/components/common/HeadImage.vue';
 import UserInfo from '@/components/common/UserInfo.vue';
 import FullImage from '@/components/common/FullImage.vue';
