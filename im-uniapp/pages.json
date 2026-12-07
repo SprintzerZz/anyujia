@@ -107,10 +107,64 @@
 		},
 		{
 			"path": "pages/mine/mine-password"
+		},
+		{
+			"path": "pages/mine/mine-blacklist"
+		},
+		{
+			"path": "pages/house/house"
+		},
+		{
+			"path": "pages/house/house-detail"
+		},
+		{
+			"path": "pages/house/house-edit"
+		},
+		{
+			"path": "pages/house/house-mine"
+		},
+		{
+			"path": "pages/house/landlord-apply"
+		},
+		{
+			"path": "pages/house/house-admin"
+		},
+		{
+			"path": "pages/house/house-collect"
+		},
+		{
+			"path": "pages/house/appointment"
+		},
+		{
+			"path": "pages/house/house-report"
+		},
+		{
+			"path": "pages/house/notification"
+		},
+		{
+			"path": "pages/house/house-map"
+		},
+		{
+			"path": "pages/house/contract-create"
+		},
+		{
+			"path": "pages/house/contract-detail"
+		},
+		{
+			"path": "pages/house/contract-list"
+		},
+		{
+			"path": "pages/house/legal-agent"
+		},
+		{
+			"path": "pages/house/review-submit"
+		},
+		{
+			"path": "pages/house/house-reviews"
 		}
 	],
 	"globalStyle": {
-		"navigationBarTitleText": "盒子IM",
+		"navigationBarTitleText": "anyujia",
 		"navigationBarTextStyle": "black",
 		/*  #ifndef MP-WEIXIN */
 		"navigationStyle": "custom",
@@ -131,6 +185,12 @@
 				"iconPath": "static/tab/chat.png",
 				"selectedIconPath": "static/tab/chat_active.png",
 				"text": "消息"
+			},
+			{
+				"pagePath": "pages/house/house",
+				"iconPath": "static/tab/house.png",
+				"selectedIconPath": "static/tab/house_active.png",
+				"text": "找房"
 			},
 			{
 				"pagePath": "pages/friend/friend",

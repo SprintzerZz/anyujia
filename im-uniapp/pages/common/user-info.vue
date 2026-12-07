@@ -40,20 +40,64 @@
 			<btn-bar v-show="!isFriend" type="primary" title="加为好友" @tap="onAddFriend()"></btn-bar>
 			<btn-bar v-show="isFriend" type="danger" title="删除好友" @tap="onDelFriend()"></btn-bar>
 		</bar-group>
+		<bar-group v-if="userInfo.id && !isSelf">
+			<btn-bar type="danger" :title="isBlacked ? '移出黑名单' : '加入黑名单'" @tap="onToggleBlacklist()"></btn-bar>
+		</bar-group>
 		<popup-modal ref="modal"></popup-modal>
 	</view>
 </template>
 
 <script>
-import { chatStore, friendStore } from '@/store/stores.js'
+import { chatStore, friendStore, userStore } from '@/store/stores.js'
 
 export default {
 	data() {
 		return {
-			userInfo: {}
+			userInfo: {},
+			isBlacked: false
 		}
 	},
 	methods: {
+		loadBlacklistStatus(id) {
+			this.$http({
+				url: "/blacklist/check/" + id,
+				method: 'GET'
+			}).then((blacked) => {
+				this.isBlacked = !!blacked;
+			})
+		},
+		onToggleBlacklist() {
+			const userInfo = this.userInfo;
+			if (this.isBlacked) {
+				this.$http({
+					url: "/blacklist/remove/" + userInfo.id,
+					method: 'DELETE'
+				}).then(() => {
+					this.isBlacked = false;
+					uni.showToast({
+						title: '已移出黑名单',
+						icon: 'none'
+					})
+				})
+				return;
+			}
+			this.$refs.modal.open({
+				title: "加入黑名单",
+				content: `加入黑名单后，你们将无法互相发送消息、添加好友、预约看房或发起合同，确认拉黑 '${userInfo.nickName}' 吗?`,
+				success: () => {
+					this.$http({
+						url: "/blacklist/add/" + userInfo.id,
+						method: 'POST'
+					}).then(() => {
+						this.isBlacked = true;
+						uni.showToast({
+							title: '已加入黑名单',
+							icon: 'none'
+						})
+					})
+				}
+			})
+		},
 		onShowFullImage() {
 			let imageUrl = this.userInfo.headImage;
 			if (imageUrl) {
@@ -224,11 +268,17 @@ export default {
 		},
 		isExistHistory() {
 			return chatStore.conversationMap.has(this.convKey);
+		},
+		isSelf() {
+			return userStore.userInfo && userStore.userInfo.id == this.userInfo.id;
 		}
 	},
 	onLoad(options) {
 		// 查询用户信息
 		this.loadUserInfo(options.id);
+		if (userStore.userInfo && options.id != userStore.userInfo.id) {
+			this.loadBlacklistStatus(options.id);
+		}
 	}
 }
 

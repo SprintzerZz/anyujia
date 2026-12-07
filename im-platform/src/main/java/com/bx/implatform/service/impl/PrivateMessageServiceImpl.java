@@ -1,5 +1,8 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.service.BlacklistService;
+import com.bx.implatform.util.RateLimiter;
+
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
@@ -7,12 +10,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bx.imclient.IMClient;
 import com.bx.imcommon.contant.IMConstant;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
-import com.bx.implatform.annotation.RedisLock;
 import com.bx.implatform.contant.Constant;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.dto.ChatDeleteDTO;
@@ -44,10 +47,10 @@ import org.redisson.api.RedissonClient;
 import org.springframework.aop.framework.AopContext;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -62,17 +65,26 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     private final SensitiveFilterUtil sensitiveFilterUtil;
     private final RedisTemplate<String, Object> redisTemplate;
     private final RedissonClient redissonClient;
+    private final PrivateMessageBatchStore batchStore;
+    private final ReadPositionStore readPositionStore;
+    private final BlacklistService blacklistService;
+    private final RateLimiter rateLimiter;
 
     @Override
     public PrivateMessageVO sendMessage(PrivateMessageDTO dto) {
         validMessage(dto);
         UserSession session = SessionContext.getSession();
+        rateLimiter.checkPrivateMessage(session.getUserId());
         Boolean isFriends = friendService.isFriend(session.getUserId(), dto.getRecvId());
         if (Boolean.FALSE.equals(isFriends)) {
             throw new GlobalException("您已不是对方好友，无法发送消息");
         }
+        blacklistService.checkInteraction(session.getUserId(), dto.getRecvId(), "消息已被对方拒收");
         // 保存消息
         PrivateMessage message = BeanUtils.copyProperties(dto, PrivateMessage.class);
+        if (message.getRefHouseId() != null && message.getRefHouseId() <= 0) {
+            message.setRefHouseId(null);
+        }
         message.setConvKey(ConvUtil.buildConvKey(session.getUserId(), dto.getRecvId()));
         message.setSendId(session.getUserId());
         message.setStatus(MessageStatus.PENDING.code());
@@ -81,7 +93,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         if (MessageType.TEXT.code().equals(dto.getType())) {
             message.setContent(sensitiveFilterUtil.filter(dto.getContent()));
         }
-        // 保存消息(走代理触发分布式锁)
+        // 保存消息
         PrivateMessageServiceImpl proxy = (PrivateMessageServiceImpl) AopContext.currentProxy();
         proxy.saveMessage(message);
         // 推送消息
@@ -93,15 +105,17 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         sendMessage.setData(vo);
         sendMessage.setSendResult(true);
         imClient.sendPrivateMessage(sendMessage);
-        log.info("发送私聊消息,发送id:{},接收id:{},内容:{}", session.getUserId(), dto.getRecvId(), dto.getContent());
+        log.debug("发送私聊消息,发送id:{},接收id:{}", session.getUserId(), dto.getRecvId());
         return vo;
     }
 
-    @Transactional
     @Override
     public PrivateMessageVO recallMessage(Long id) {
         UserSession session = SessionContext.getSession();
         PrivateMessage recallMessage = this.getById(id);
+        if (recallMessage == null) {
+            recallMessage = batchStore.findPending(id);
+        }
         if (Objects.isNull(recallMessage)) {
             throw new GlobalException("消息不存在");
         }
@@ -115,6 +129,9 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         // 记录撤回提示语到扩展字段(用于前端展示)
         String recallTip = String.format("%s 撤回了一条消息", session.getNickName());
         recallMessage.setStatus(MessageStatus.RECALL.code());
+        // A committed batch may still be in Redis if its acknowledgement failed.
+        // Update both copies so a retry cannot restore the old state.
+        batchStore.updatePendingStatus(id, MessageStatus.RECALL.code());
         this.updateById(recallMessage);
         // 生成一条撤回消息
         PrivateMessage message = new PrivateMessage();
@@ -129,7 +146,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         contentMap.put("id", id);
         contentMap.put("tip", recallTip);
         message.setContent(JSON.toJSONString(contentMap));
-        // 走代理触发分布式锁
+        // 保存消息
         PrivateMessageServiceImpl proxy = (PrivateMessageServiceImpl) AopContext.currentProxy();
         proxy.saveMessage(message);
         // 推送消息
@@ -147,19 +164,22 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
 
     @Override
     public List<PrivateMessageVO> loadOfflineMessage(Long minId) {
+        batchStore.flushPending();
         long time = System.currentTimeMillis();
         UserSession session = SessionContext.getSession();
-        // 获取当前用户的消息
-        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
-        // 只能拉取最近1个月的消息
+        // 只能拉取最近N天的消息，先把时间窗口映射为 id 下界，主查询走 (recv_id,id)/(send_id,id) 索引范围
         Date minDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
-        wrapper.gt(PrivateMessage::getId, minId);
-        wrapper.ge(PrivateMessage::getSendTime, minDate);
-        wrapper.and(wp -> wp.eq(PrivateMessage::getSendId, session.getUserId()).or()
-                .eq(PrivateMessage::getRecvId, session.getUserId()));
-        wrapper.orderByDesc(PrivateMessage::getId);
-        wrapper.last("limit " + Constant.MAX_OFFLINE_MESSAGE_SIZE);
-        List<PrivateMessage> messages = this.list(wrapper);
+        Long finalMinId = Math.max(minId, findOfflineTimeWindowBoundId(minDate));
+        // send_id = ? OR recv_id = ? 无法用单个索引按 id 倒序扫描，拆成两次查询再合并取最新的 N 条
+        List<PrivateMessage> messages = new ArrayList<>(
+                listOfflineMessages(PrivateMessage::getRecvId, session.getUserId(), finalMinId, minDate));
+        messages.addAll(listOfflineMessages(PrivateMessage::getSendId, session.getUserId(), finalMinId, minDate));
+        messages = messages.stream()
+                .collect(Collectors.toMap(PrivateMessage::getId, Function.identity(), (a, b) -> a))
+                .values().stream()
+                .sorted(Comparator.comparing(PrivateMessage::getId).reversed())
+                .limit(Constant.MAX_OFFLINE_MESSAGE_SIZE)
+                .collect(Collectors.toList());
         // 保证每个会话至少会拉到一条消息
         if (messages.size() >= Constant.MAX_OFFLINE_MESSAGE_SIZE) {
             messages = appendLastMessageInConversation(messages, minId);
@@ -168,9 +188,20 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 messageDeletionService.findByChatType(session.getUserId(), ChatType.PRIVATE.getCode());
         // 整个会话删除的消息不在重复推送
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
-        // 更新消息为送达状态
+        // 批量读取 Redis 最新私聊已读水位线，保证异步刷库窗口内离线拉取状态强一致
+        List<String> pairs = messages.stream()
+                .map(m -> m.getSendId() + ":" + m.getRecvId())
+                .distinct()
+                .collect(Collectors.toList());
+        Map<String, Long> readPositions = readPositionStore.multiGetPrivatePositions(pairs);
+        // 更新消息为送达状态（已在 Redis 标记为已读的不再降级为已送达）
         List<Long> messageIds = messages.stream().filter(m -> m.getRecvId().equals(session.getUserId()))
-                .filter(m -> m.getStatus().equals(MessageStatus.PENDING.code())).map(PrivateMessage::getId)
+                .filter(m -> m.getStatus().equals(MessageStatus.PENDING.code()))
+                .filter(m -> {
+                    Long readPos = readPositions.get(m.getSendId() + ":" + m.getRecvId());
+                    return readPos == null || m.getId() > readPos;
+                })
+                .map(PrivateMessage::getId)
                 .collect(Collectors.toList());
         if (!messageIds.isEmpty()) {
             LambdaUpdateWrapper<PrivateMessage> updateWrapper = Wrappers.lambdaUpdate();
@@ -182,6 +213,12 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         List<PrivateMessageVO> vos = messages.stream().map(m -> {
             PrivateMessageVO vo = BeanUtils.copyProperties(m, PrivateMessageVO.class);
             vo.setDeleted(isDeleteMessage(m, deletions));
+            if (!MessageStatus.RECALL.code().equals(vo.getStatus())) {
+                Long readPos = readPositions.get(m.getSendId() + ":" + m.getRecvId());
+                if (readPos != null && m.getId() <= readPos) {
+                    vo.setStatus(MessageStatus.READED.code());
+                }
+            }
             return vo;
         }).toList();
         log.info("拉取离线私聊消息,用户id:{},数量:{},耗时:{},minId:{}", session.getUserId(), vos.size(),
@@ -200,7 +237,18 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 return;
             }
         }
-        // 推送消息给自己，清空会话列表上的已读数量
+        // 缓存缺失时先回源获取历史最大已读位置作为下界，避免全历史范围扫描
+        long fallbackOldId = 0L;
+        if (Objects.isNull(readPositionStore.getCachedPrivatePosition(friendId, session.getUserId()))) {
+            fallbackOldId = Math.max(0L, getMaxReadedId(friendId, session.getUserId()));
+        }
+        // Redis Lua 原子推进已读游标并登记异步刷库脏区间，无全局锁竞争、天然幂等防回退
+        ReadPositionStore.AdvanceResult advance = readPositionStore.advancePrivatePosition(
+                friendId, session.getUserId(), messageId, fallbackOldId);
+        if (!advance.advanced()) {
+            return;
+        }
+        // 仅在游标真正推进后，推送消息给自己的其他终端，清空会话列表上的未读数量
         PrivateMessageVO msgInfo = new PrivateMessageVO();
         msgInfo.setType(MessageType.READED.code());
         msgInfo.setSendId(session.getUserId());
@@ -216,8 +264,8 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         msgInfo.setType(MessageType.RECEIPT.code());
         msgInfo.setSendId(session.getUserId());
         msgInfo.setRecvId(friendId);
-        HashMap contentMap = new HashMap();
-        contentMap.put("id", messageId);
+        HashMap<String, Object> contentMap = new HashMap<>();
+        contentMap.put("id", advance.newId());
         msgInfo.setContent(JSON.toJSONString(contentMap));
         sendMessage = new IMPrivateMessage<>();
         sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
@@ -226,30 +274,15 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         sendMessage.setSendResult(false);
         sendMessage.setData(msgInfo);
         imClient.sendPrivateMessage(sendMessage);
-        // 会话最大的消息id
-        Long lastMaxReadedId = getMaxReadedId(friendId, session.getUserId());
-        if (lastMaxReadedId < messageId) {
-            // 修改消息状态为已读
-            LambdaUpdateWrapper<PrivateMessage> updateWrapper = Wrappers.lambdaUpdate();
-            updateWrapper.eq(PrivateMessage::getSendId, friendId);
-            updateWrapper.eq(PrivateMessage::getRecvId, session.getUserId());
-            updateWrapper.gt(PrivateMessage::getId, lastMaxReadedId);
-            updateWrapper.ne(PrivateMessage::getStatus, MessageStatus.RECALL.code());
-            updateWrapper.set(PrivateMessage::getStatus, MessageStatus.READED.code());
-            this.update(updateWrapper);
-            // 记录新的最大已读消息id
-            String key = StrUtil.join(":", RedisKey.IM_PRIVATE_READED_POSITION, friendId, session.getUserId());
-            redisTemplate.opsForValue().set(key, messageId, Constant.MAX_OFFLINE_MESSAGE_DAYS, TimeUnit.DAYS);
-        }
-        log.info("消息已读，接收方id:{},发送方id:{}", session.getUserId(), friendId);
+        log.info("消息已读，接收方id:{},发送方id:{},游标:{}->{}", session.getUserId(), friendId,
+                advance.oldId(), advance.newId());
     }
 
     @Override
     public Long getMaxReadedId(Long sendId, Long recvId) {
-        String key = StrUtil.join(":", RedisKey.IM_PRIVATE_READED_POSITION, sendId, recvId);
-        Object id = redisTemplate.opsForValue().get(key);
-        if (!Objects.isNull(id)) {
-            return Long.parseLong(id.toString());
+        Long cached = readPositionStore.getCachedPrivatePosition(sendId, recvId);
+        if (!Objects.isNull(cached)) {
+            return cached;
         }
         LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(PrivateMessage::getSendId, sendId);
@@ -259,29 +292,30 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         wrapper.select(PrivateMessage::getId).last("limit 1");
         PrivateMessage message = this.getOne(wrapper);
         if (!Objects.isNull(message)) {
+            readPositionStore.cachePrivatePositionIfAbsent(sendId, recvId, message.getId());
             return message.getId();
         }
         return -1L;
     }
 
     /**
-     * 保存消息 加分布式锁是为了让数据库自增id和seq_no保持同序
+     * 消息 ID、会话序列号、会话最大 ID 在同一段 Lua 中分配，同一会话内两者顺序天然一致，无需会话级分布式锁。
      */
     @Override
-    @RedisLock(prefixKey = RedisKey.IM_LOCK_PRIVATE_MESSAGE_SAVE, key = "#message.convKey")
     public void saveMessage(PrivateMessage message) {
         if (StrUtil.isEmpty(message.getLocalId())) {
             message.setLocalId(IdWorker.getIdStr());
         }
-        message.setSeqNo(getNextSeqNo(message.getConvKey()));
-        save(message);
-        // 记录消息最大id
-        String key = StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_ID, message.getConvKey());
-        redisTemplate.opsForValue().set(key, message.getId(), Constant.MAX_OFFLINE_MESSAGE_DAYS, TimeUnit.DAYS);
+        String convKey = message.getConvKey();
+        String seqKey = StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_SEQ, convKey);
+        String maxIdKey = StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_ID, convKey);
+        batchStore.enqueueNew(message, seqKey, maxIdKey, TimeUnit.DAYS.toSeconds(Constant.MAX_OFFLINE_MESSAGE_DAYS),
+                () -> initSeqNo(convKey, seqKey));
     }
 
     @Override
     public List<PrivateMessageVO> loadHistoryMessage(PrivateMessageHistoryDTO dto) {
+        batchStore.flushPending();
         UserSession session = SessionContext.getSession();
         String convKey = ConvUtil.buildConvKey(session.getUserId(), dto.getFriendId());
         LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
@@ -307,10 +341,22 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                         dto.getFriendId());
         // 整个会话删掉的消息就不再推送了
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
+        // 叠加 Redis 最新私聊已读水位线（双方两个方向），保证异步刷库窗口内历史消息状态一致
+        List<String> pairs = List.of(
+                session.getUserId() + ":" + dto.getFriendId(),
+                dto.getFriendId() + ":" + session.getUserId()
+        );
+        Map<String, Long> readPositions = readPositionStore.multiGetPrivatePositions(pairs);
         // 转换vo
         return messages.stream().map(m -> {
             PrivateMessageVO vo = BeanUtils.copyProperties(m, PrivateMessageVO.class);
             vo.setDeleted(isDeleteMessage(m, deletions));
+            if (!MessageStatus.RECALL.code().equals(vo.getStatus())) {
+                Long readPos = readPositions.get(m.getSendId() + ":" + m.getRecvId());
+                if (readPos != null && m.getId() <= readPos) {
+                    vo.setStatus(MessageStatus.READED.code());
+                }
+            }
             return vo;
         }).collect(Collectors.toList());
     }
@@ -335,31 +381,33 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     }
 
 
-    private Long getNextSeqNo(String convKey) {
-        String key = StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_SEQ, convKey);
-        Long seqNo = redisTemplate.opsForValue().increment(key);
-        if (seqNo > 1L) {
-            return seqNo;
-        }
-        redisTemplate.delete(key);
-        RLock lock = redissonClient.getLock(RedisKey.IM_LOCK_PRIVATE_MESSAGE_MAX_SEQ);
+    /**
+     * 会话序列号缓存缺失时，从库里的最大序号恢复（只写入当前最大值，下一条由 Lua 自增得到）
+     */
+    private void initSeqNo(String convKey, String key) {
+        // 按会话粒度加锁，避免冷启动或缓存重建时所有会话在单把全局锁上串行排队
+        RLock lock = redissonClient.getLock(StrUtil.join(":", RedisKey.IM_LOCK_PRIVATE_MESSAGE_MAX_SEQ, convKey));
         lock.lock();
         try {
-            //Double check
-            if (redisTemplate.hasKey(key)) {
-                return redisTemplate.opsForValue().increment(key);
+            if (Boolean.TRUE.equals(redisTemplate.hasKey(key))) {
+                return;
             }
             LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
             wrapper.eq(PrivateMessage::getConvKey, convKey);
             wrapper.orderByDesc(PrivateMessage::getSeqNo);
             wrapper.last("limit 1");
             PrivateMessage lastMessage = this.getOne(wrapper);
-            seqNo = 1L;
+            long seqNo = 0L;
             if (!Objects.isNull(lastMessage) && !Objects.isNull(lastMessage.getSeqNo())) {
-                seqNo += lastMessage.getSeqNo();
+                seqNo = lastMessage.getSeqNo();
+            } else {
+                // 会话消息可能已全部归档，序号必须接着归档表继续，否则会与历史消息重复
+                Long archivedSeqNo = baseMapper.selectArchivedMaxSeqNo(convKey);
+                if (!Objects.isNull(archivedSeqNo)) {
+                    seqNo = archivedSeqNo;
+                }
             }
-            redisTemplate.opsForValue().set(key, seqNo);
-            return seqNo;
+            redisTemplate.opsForValue().setIfAbsent(key, seqNo);
         } finally {
             lock.unlock();
         }
@@ -383,7 +431,46 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         return -1L;
     }
 
+    private List<PrivateMessage> listOfflineMessages(SFunction<PrivateMessage, ?> userColumn, Long userId,
+                                                     Long minId, Date minDate) {
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(userColumn, userId);
+        wrapper.gt(PrivateMessage::getId, minId);
+        wrapper.ge(PrivateMessage::getSendTime, minDate);
+        wrapper.orderByDesc(PrivateMessage::getId);
+        wrapper.last("limit " + Constant.MAX_OFFLINE_MESSAGE_SIZE);
+        return this.list(wrapper);
+    }
+
+    /**
+     * 查询离线时间窗口外的最后一条消息 id，作为 id > bound 的下界。
+     */
+    private Long findOfflineTimeWindowBoundId(Date minDate) {
+        String key = RedisKey.IM_PRIVATE_OFFLINE_TIME_MIN_ID;
+        Object cached = redisTemplate.opsForValue().get(key);
+        if (!Objects.isNull(cached)) {
+            return Long.parseLong(cached.toString());
+        }
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(PrivateMessage::getId);
+        wrapper.le(PrivateMessage::getSendTime, minDate);
+        wrapper.orderByDesc(PrivateMessage::getSendTime);
+        wrapper.orderByDesc(PrivateMessage::getId);
+        wrapper.last("limit 1");
+        PrivateMessage message = this.getOne(wrapper);
+        if (Objects.isNull(message)) {
+            return 0L;
+        }
+        redisTemplate.opsForValue().set(key, message.getId(), 30, TimeUnit.MINUTES);
+        return message.getId();
+    }
+
     private void validMessage(PrivateMessageDTO dto) {
+        // 业务卡片只能由服务端生成,防止伪造房源/预约卡片
+        if (MessageType.HOUSE_CARD.code().equals(dto.getType()) || MessageType.APPOINTMENT_CARD.code().equals(dto.getType())
+            || MessageType.CONTRACT_CARD.code().equals(dto.getType())) {
+            throw new GlobalException("不支持发送该类型的消息");
+        }
         // 文字消息-长度校验
         if (MessageType.TEXT.code().equals(dto.getType()) && dto.getContent().length() > Constant.MAX_MESSAGE_LENGTH) {
             throw new GlobalException(String.format("消息长度不能大于%s个字符", Constant.MAX_MESSAGE_LENGTH));

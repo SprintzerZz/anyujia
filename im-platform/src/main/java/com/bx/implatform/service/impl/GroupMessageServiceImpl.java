@@ -1,5 +1,7 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.util.RateLimiter;
+
 import cn.hutool.core.collection.CollStreamUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.date.DateUtil;
@@ -15,7 +17,6 @@ import com.bx.imcommon.model.IMGroupMessage;
 import com.bx.imcommon.model.IMUserInfo;
 import com.bx.imcommon.util.CommaTextUtils;
 import com.bx.imcommon.util.ThreadPoolExecutorFactory;
-import com.bx.implatform.annotation.RedisLock;
 import com.bx.implatform.contant.Constant;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.dto.ChatDeleteDTO;
@@ -44,10 +45,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.aop.framework.AopContext;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -64,12 +64,16 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     private final IMClient imClient;
     private final SensitiveFilterUtil sensitiveFilterUtil;
     private final RedissonClient redissonClient;
+    private final RateLimiter rateLimiter;
+    private final ReadPositionStore readPositionStore;
+    private final GroupMessageBatchStore batchStore;
     private static final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
     @Override
     public GroupMessageVO sendMessage(GroupMessageDTO dto) {
         validMessage(dto);
         UserSession session = SessionContext.getSession();
+        rateLimiter.checkGroupMessage(session.getUserId());
         GroupMember member = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
         // 是否在群聊里面
         if (Objects.isNull(member) || member.getQuit()) {
@@ -90,9 +94,8 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (MessageType.TEXT.code().equals(dto.getType())) {
             message.setContent(sensitiveFilterUtil.filter(dto.getContent()));
         }
-        // 保存消息(走代理触发分布式锁)
-        GroupMessageServiceImpl proxy = (GroupMessageServiceImpl) AopContext.currentProxy();
-        proxy.saveMessage(message);
+        // 原子分配消息 id 与群内 seq_no 并写入批量暂存区
+        saveMessage(message);
         // 群发
         GroupMessageVO vo = convert(message);
         IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
@@ -100,15 +103,17 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         sendMessage.setRecvIds(userIds);
         sendMessage.setData(vo);
         imClient.sendGroupMessage(sendMessage);
-        log.info("发送群聊消息,发送id:{},群聊id:{},内容:{}", session.getUserId(), dto.getGroupId(), dto.getContent());
+        log.debug("发送群聊消息,发送id:{},群聊id:{}", session.getUserId(), dto.getGroupId());
         return vo;
     }
 
-    @Transactional
     @Override
     public GroupMessageVO recallMessage(Long id) {
         UserSession session = SessionContext.getSession();
         GroupMessage recallMessage = this.getById(id);
+        if (Objects.isNull(recallMessage)) {
+            recallMessage = batchStore.findPending(id);
+        }
         if (Objects.isNull(recallMessage)) {
             throw new GlobalException("消息不存在");
         }
@@ -124,8 +129,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (Objects.isNull(member) || Boolean.TRUE.equals(member.getQuit())) {
             throw new GlobalException("您已不在群聊里面，无法撤回消息");
         }
-        // 修改数据库
+        // 同时更新暂存副本与数据库，防止批量落库后 ACK 失败重试时覆写回旧状态
         recallMessage.setStatus(MessageStatus.RECALL.code());
+        batchStore.updatePendingStatus(id, MessageStatus.RECALL.code());
         this.updateById(recallMessage);
         // 生成一条撤回消息
         String recallTip = String.format("%s 撤回了一条消息", member.getShowNickName());
@@ -136,14 +142,15 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         message.setGroupId(recallMessage.getGroupId());
         message.setSendId(session.getUserId());
         message.setSendNickName(member.getShowNickName());
+        message.setReceipt(false);
+        message.setReceiptOk(false);
         HashMap contentMap = new HashMap();
         contentMap.put("id", id);
         contentMap.put("tip", recallTip);
         message.setContent(JSON.toJSONString(contentMap));
         message.setSendTime(new Date());
-        // 保存消息(走代理触发分布式锁)
-        GroupMessageServiceImpl proxy = (GroupMessageServiceImpl) AopContext.currentProxy();
-        proxy.saveMessage(message);
+        // 原子分配消息 id 与群内 seq_no 并写入批量暂存区
+        saveMessage(message);
         // 群发
         List<Long> userIds = groupMemberService.findUserIdsByGroupId(message.getGroupId());
         GroupMessageVO msgInfo = BeanUtils.copyProperties(message, GroupMessageVO.class);
@@ -159,6 +166,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
 
     @Override
     public List<GroupMessageVO> loadOffineMessage(Long minId) {
+        batchStore.flushPending();
         long time = System.currentTimeMillis();
         UserSession session = SessionContext.getSession();
         List<GroupMessage> messages = new ArrayList<>();
@@ -218,11 +226,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         for (Map.Entry<Long, List<GroupMessage>> entry : messageGroupMap.entrySet()) {
             Long groupId = entry.getKey();
             List<GroupMessage> groupMessages = entry.getValue();
-            // 填充消息状态
-            String key = StrUtil.join(":", RedisKey.IM_GROUP_READED_POSITION, groupId);
-            Object o = redisTemplate.opsForHash().get(key, session.getUserId().toString());
-            long readedMaxId = Objects.isNull(o) ? -1 : Long.parseLong(o.toString());
-            Map<Object, Object> maxIdMap = null;
+            // 填充消息状态（缓存缺失时自动回源 im_group_read_position）
+            long readedMaxId = readPositionStore.getGroupReadedMaxId(groupId, session.getUserId());
+            Map<Long, Long> maxIdMap = null;
             for (GroupMessage m : groupMessages) {
                 // 排除加群之前的消息
                 GroupMember member = groupMemberMap.get(m.getGroupId());
@@ -235,12 +241,12 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 vo.setDeleted(isDeleteMessage(m, deletions));
                 // 填充状态
                 if (MessageStatus.PENDING.code().equals(m.getStatus()) && readedMaxId >= m.getId()) {
-                    vo.setStatus(readedMaxId >= m.getId() ? MessageStatus.READED.code() : MessageStatus.PENDING.code());
+                    vo.setStatus(MessageStatus.READED.code());
                 }
                 // 针对回执消息填充已读人数
                 if (m.getReceipt() && m.getSendId().equals(session.getUserId())) {
                     if (Objects.isNull(maxIdMap)) {
-                        maxIdMap = redisTemplate.opsForHash().entries(key);
+                        maxIdMap = readPositionStore.getGroupReadPositions(groupId);
                     }
                     int count = getReadedUserIds(maxIdMap, m.getId(), m.getSendId()).size();
                     vo.setReadedCount(count);
@@ -264,7 +270,13 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 return;
             }
         }
-        // 推送消息给自己的其他终端,同步清空会话列表中的未读数量
+        // Redis Lua 原子推进群已读游标，同时登记异步落库与群回执时间窗合并刷新
+        ReadPositionStore.AdvanceResult advance = readPositionStore.advanceGroupPosition(
+                groupId, session.getUserId(), messageId);
+        if (!advance.advanced()) {
+            return;
+        }
+        // 仅在游标真正推进后，推送消息给自己的其他终端,同步清空会话列表中的未读数量
         GroupMessageVO msgInfo = new GroupMessageVO();
         msgInfo.setType(MessageType.READED.code());
         msgInfo.setSendTime(new Date());
@@ -276,51 +288,71 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         sendMessage.setData(msgInfo);
         sendMessage.setSendResult(false);
         imClient.sendGroupMessage(sendMessage);
-        // 已读消息key
-        String key = StrUtil.join(":", RedisKey.IM_GROUP_READED_POSITION, groupId);
-        // 原来的已读消息位置
-        Object val = redisTemplate.opsForHash().get(key, session.getUserId().toString());
-        Long maxReadedId = Objects.isNull(val) ? 0 : Long.parseLong(val.toString());
-        if (messageId.compareTo(maxReadedId) <= 0) {
+    }
+
+    /**
+     * 后台按时间窗口（300ms）合并刷新群回执已读人数：
+     * 同一群短时间内大量成员已读只触发 1 次 DB 查询 + 1 次全群游标读取 + 每条回执消息 1 次汇总推送。
+     */
+    @Scheduled(fixedDelay = 300)
+    public void flushGroupReceiptPushes() {
+        List<ReadPositionStore.ReceiptWindow> windows = readPositionStore.popPendingGroupReceipts();
+        if (windows.isEmpty()) {
             return;
         }
-        // 记录已读消息位置
-        redisTemplate.opsForHash().put(key, session.getUserId().toString(), messageId);
-        // 推送消息回执，刷新已读人数显示
+        for (ReadPositionStore.ReceiptWindow window : windows) {
+            try {
+                processGroupReceiptWindow(window);
+            } catch (Exception e) {
+                log.error("合并推送群回执失败, groupId={}, range={}:{}", window.groupId(),
+                        window.minOldId(), window.maxNewId(), e);
+            }
+        }
+    }
+
+    void processGroupReceiptWindow(ReadPositionStore.ReceiptWindow window) {
+        // 若回执窗口内仍有刚发出但尚未刷盘的群消息，先排空暂存区再查库，避免漏算回执人数
+        Long minPendingId = batchStore.findMinPendingId();
+        if (minPendingId != null && minPendingId <= window.maxNewId()) {
+            batchStore.flushPending();
+        }
         LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(GroupMessage::getGroupId, groupId);
-        wrapper.gt(GroupMessage::getId, maxReadedId);
-        wrapper.le(GroupMessage::getId, messageId);
+        wrapper.eq(GroupMessage::getGroupId, window.groupId());
+        wrapper.gt(GroupMessage::getId, window.minOldId());
+        wrapper.le(GroupMessage::getId, window.maxNewId());
         wrapper.ne(GroupMessage::getStatus, MessageStatus.RECALL.code());
         wrapper.eq(GroupMessage::getReceipt, true);
-        wrapper.last("limit 10");
+        wrapper.eq(GroupMessage::getReceiptOk, false);
+        wrapper.orderByDesc(GroupMessage::getId);
+        wrapper.last("limit 20");
         List<GroupMessage> receiptMessages = this.list(wrapper);
-        if (CollectionUtil.isNotEmpty(receiptMessages)) {
-            List<Long> userIds = groupMemberService.findUserIdsByGroupId(groupId);
-            Map<Object, Object> maxIdMap = redisTemplate.opsForHash().entries(key);
-            for (GroupMessage receiptMessage : receiptMessages) {
-                int readedCount = getReadedUserIds(maxIdMap, receiptMessage.getId(), receiptMessage.getSendId()).size();
-                // 如果所有人都已读，记录回执消息完成标记
-                if (readedCount >= userIds.size() - 1) {
-                    receiptMessage.setReceiptOk(true);
-                    this.updateById(receiptMessage);
-                }
-                // 推送给回执消息发送方，更新已读人数
-                msgInfo = new GroupMessageVO();
-                msgInfo.setId(receiptMessage.getId());
-                msgInfo.setLocalId(receiptMessage.getLocalId());
-                msgInfo.setGroupId(groupId);
-                msgInfo.setReadedCount(readedCount);
-                msgInfo.setReceiptOk(receiptMessage.getReceiptOk());
-                msgInfo.setType(MessageType.RECEIPT.code());
-                sendMessage = new IMGroupMessage<>();
-                sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
-                sendMessage.setRecvIds(List.of(receiptMessage.getSendId()));
-                sendMessage.setData(msgInfo);
-                sendMessage.setSendToSelf(false);
-                sendMessage.setSendResult(false);
-                imClient.sendGroupMessage(sendMessage);
+        if (CollectionUtil.isEmpty(receiptMessages)) {
+            return;
+        }
+        List<Long> userIds = groupMemberService.findUserIdsByGroupId(window.groupId());
+        Map<Long, Long> maxIdMap = readPositionStore.getGroupReadPositions(window.groupId());
+        for (GroupMessage receiptMessage : receiptMessages) {
+            int readedCount = getReadedUserIds(maxIdMap, receiptMessage.getId(), receiptMessage.getSendId()).size();
+            // 如果所有人都已读，记录回执消息完成标记
+            if (readedCount >= userIds.size() - 1) {
+                receiptMessage.setReceiptOk(true);
+                this.updateById(receiptMessage);
             }
+            // 推送给回执消息发送方，更新已读人数
+            GroupMessageVO msgInfo = new GroupMessageVO();
+            msgInfo.setId(receiptMessage.getId());
+            msgInfo.setLocalId(receiptMessage.getLocalId());
+            msgInfo.setGroupId(window.groupId());
+            msgInfo.setReadedCount(readedCount);
+            msgInfo.setReceiptOk(receiptMessage.getReceiptOk());
+            msgInfo.setType(MessageType.RECEIPT.code());
+            IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
+            sendMessage.setSender(new IMUserInfo(0L, 0));
+            sendMessage.setRecvIds(List.of(receiptMessage.getSendId()));
+            sendMessage.setData(msgInfo);
+            sendMessage.setSendToSelf(false);
+            sendMessage.setSendResult(false);
+            imClient.sendGroupMessage(sendMessage);
         }
     }
 
@@ -329,6 +361,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         UserSession session = SessionContext.getSession();
         GroupMessage message = this.getById(messageId);
         if (Objects.isNull(message)) {
+            message = batchStore.findPending(messageId);
+        }
+        if (Objects.isNull(message)) {
             throw new GlobalException("消息不存在");
         }
         // 是否在群聊里面
@@ -336,16 +371,15 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (Objects.isNull(member) || member.getQuit()) {
             throw new GlobalException("您已不在群聊里面");
         }
-        // 已读位置key
-        String key = StrUtil.join(":", RedisKey.IM_GROUP_READED_POSITION, groupId);
-        // 一次获取所有用户的已读位置
-        Map<Object, Object> maxIdMap = redisTemplate.opsForHash().entries(key);
+        // 一次获取所有用户的已读位置（缓存缺失时自动回源 DB）
+        Map<Long, Long> maxIdMap = readPositionStore.getGroupReadPositions(groupId);
         // 返回已读用户的id集合
         return getReadedUserIds(maxIdMap, message.getId(), message.getSendId());
     }
 
     @Override
     public List<GroupMessageVO> loadHistoryMessage(GroupMessageHistoryDTO dto) {
+        batchStore.flushPending();
         UserSession session = SessionContext.getSession();
         GroupMember member = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
         if (Objects.isNull(member)) {
@@ -378,11 +412,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.GROUP.getCode(), dto.getGroupId());
         // 整个会话删掉的消息就不再推送了
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
-        // 填充消息状态
-        String key = StrUtil.join(":", RedisKey.IM_GROUP_READED_POSITION, dto.getGroupId());
-        Object o = redisTemplate.opsForHash().get(key, session.getUserId().toString());
-        long readedMaxId = Objects.isNull(o) ? -1 : Long.parseLong(o.toString());
-        Map<Object, Object> maxIdMap = redisTemplate.opsForHash().entries(key);
+        // 填充消息状态（缓存缺失时自动回源 DB）
+        long readedMaxId = readPositionStore.getGroupReadedMaxId(dto.getGroupId(), session.getUserId());
+        Map<Long, Long> maxIdMap = readPositionStore.getGroupReadPositions(dto.getGroupId());
         List<GroupMessageVO> vos = new ArrayList<>();
         // 转换vo
         for (GroupMessage m : messages) {
@@ -425,26 +457,30 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     }
 
     /**
-     * 保存消息 加分布式锁是为了让数据库自增id和seq_no保持同序
+     * 消息 ID、群内序列号、群最大 ID 在同一段 Lua 中分配，同一群内两者顺序天然一致，无需群级分布式锁。
      */
     @Override
-    @RedisLock(prefixKey = RedisKey.IM_LOCK_GROUP_MESSAGE_SAVE, key = "#message.groupId")
     public void saveMessage(GroupMessage message) {
         if (StrUtil.isEmpty(message.getLocalId())) {
             message.setLocalId(IdWorker.getIdStr());
         }
-        message.setSeqNo(getNextSeqNo(message.getGroupId()));
-        save(message);
-        // 记录消息最大id
-        String key = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_ID, message.getGroupId());
-        redisTemplate.opsForValue().set(key, message.getId(), Constant.MAX_OFFLINE_MESSAGE_DAYS, TimeUnit.DAYS);
+        if (Objects.isNull(message.getReceipt())) {
+            message.setReceipt(false);
+        }
+        if (Objects.isNull(message.getReceiptOk())) {
+            message.setReceiptOk(false);
+        }
+        Long groupId = message.getGroupId();
+        String seqKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, groupId);
+        String maxIdKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_ID, groupId);
+        batchStore.enqueueNew(message, seqKey, maxIdKey,
+                TimeUnit.DAYS.toSeconds(Constant.MAX_OFFLINE_MESSAGE_DAYS),
+                () -> initSeqNo(groupId, seqKey));
     }
 
-    private List<Long> getReadedUserIds(Map<Object, Object> maxIdMap, Long messageId, Long sendId) {
+    private List<Long> getReadedUserIds(Map<Long, Long> maxIdMap, Long messageId, Long sendId) {
         List<Long> userIds = new LinkedList<>();
-        maxIdMap.forEach((k, v) -> {
-            Long userId = Long.valueOf(k.toString());
-            long maxId = Long.parseLong(v.toString());
+        maxIdMap.forEach((userId, maxId) -> {
             // 发送者不计入已读人数
             if (!sendId.equals(userId) && maxId >= messageId) {
                 userIds.add(userId);
@@ -454,6 +490,11 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     }
 
     private void validMessage(GroupMessageDTO dto) {
+        // 业务卡片只能由服务端在私聊中生成
+        if (MessageType.HOUSE_CARD.code().equals(dto.getType()) || MessageType.APPOINTMENT_CARD.code().equals(dto.getType())
+            || MessageType.CONTRACT_CARD.code().equals(dto.getType())) {
+            throw new GlobalException("不支持发送该类型的消息");
+        }
         if (MessageType.TEXT.code().equals(dto.getType()) && dto.getContent().length() > Constant.MAX_MESSAGE_LENGTH) {
             throw new GlobalException(String.format("消息长度不能大于%s个字符", Constant.MAX_MESSAGE_LENGTH));
         }
@@ -467,31 +508,33 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         }
     }
 
-    private Long getNextSeqNo(Long groupId) {
-        String key = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, groupId);
-        Long seqNo = redisTemplate.opsForValue().increment(key);
-        if (seqNo > 1L) {
-            return seqNo;
-        }
-        redisTemplate.delete(key);
-        RLock lock = redissonClient.getLock(RedisKey.IM_LOCK_GROUP_MESSAGE_MAX_SEQ);
+    /**
+     * 群聊序列号缓存缺失时，从库里的最大序号恢复（只写入当前最大值，下一条由 Lua 自增得到）
+     */
+    private void initSeqNo(Long groupId, String key) {
+        // 按群粒度加锁，避免缓存冷启动时不同群在单把全局锁上串行排队
+        RLock lock = redissonClient.getLock(StrUtil.join(":", RedisKey.IM_LOCK_GROUP_MESSAGE_MAX_SEQ, groupId));
         lock.lock();
         try {
-            //Double check
-            if (redisTemplate.hasKey(key)) {
-                return redisTemplate.opsForValue().increment(key);
+            if (batchStore.hasSeqKey(key)) {
+                return;
             }
             LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
             wrapper.eq(GroupMessage::getGroupId, groupId);
             wrapper.orderByDesc(GroupMessage::getSeqNo);
             wrapper.last("limit 1");
             GroupMessage lastMessage = this.getOne(wrapper);
-            seqNo = 1L;
+            long seqNo = 0L;
             if (!Objects.isNull(lastMessage) && !Objects.isNull(lastMessage.getSeqNo())) {
-                seqNo += lastMessage.getSeqNo();
+                seqNo = lastMessage.getSeqNo();
+            } else {
+                // 群消息可能已全部归档，序号必须接着归档表继续，否则会与历史消息重复
+                Long archivedSeqNo = baseMapper.selectArchivedMaxSeqNo(groupId);
+                if (!Objects.isNull(archivedSeqNo)) {
+                    seqNo = archivedSeqNo;
+                }
             }
-            redisTemplate.opsForValue().set(key, seqNo);
-            return seqNo;
+            batchStore.initSeqIfAbsent(key, seqNo);
         } finally {
             lock.unlock();
         }
@@ -608,7 +651,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
             List<String> ids = CommaTextUtils.asList(message.getAtUserIds());
             vo.setAtUserIds(ids.stream().map(id -> Long.parseLong(id)).collect(Collectors.toList()));
         }
-        if (message.getReceipt()) {
+        if (Boolean.TRUE.equals(message.getReceipt())) {
             vo.setReceipt(message.getReceipt());
             vo.setReceiptOk(message.getReceiptOk());
             vo.setReadedCount(0);

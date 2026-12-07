@@ -9,6 +9,7 @@ import com.bx.imcommon.enums.IMSendCode;
 import com.bx.imcommon.enums.IMTerminalType;
 import com.bx.imcommon.model.*;
 import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +23,8 @@ public class IMSender {
 
     @Autowired
     private RedisMQTemplate redisMQTemplate;
+
+    private final MQPublisher mqPublisher;
 
     @Value("${spring.application.name}")
     private String appName;
@@ -63,7 +66,7 @@ public class IMSender {
             recvInfo.setData(message.getData());
             // 推送至队列
             String key = String.join(":", IMRedisKey.IM_MESSAGE_SYSTEM_QUEUE, entry.getKey().toString());
-            redisMQTemplate.opsForList().rightPush(key, recvInfo);
+            mqPublisher.send(key, recvInfo);
         }
         // 对离线用户回复消息状态
         if (message.getSendResult() && !offLineUsers.isEmpty()) {
@@ -324,7 +327,7 @@ public class IMSender {
             logoutInfo.setType(type);
             logoutInfo.setReason(reason);
             String queueKey = String.join(":", IMRedisKey.IM_USER_FORCE_LOGOUT_QUEUE, serverId.toString());
-            redisMQTemplate.opsForList().rightPush(queueKey, logoutInfo);
+            mqPublisher.send(queueKey, logoutInfo);
         }
     }
 
@@ -339,7 +342,7 @@ public class IMSender {
         recvInfo.setSendResult(sendResult);
         recvInfo.setData(data);
         String queueKey = String.join(":", IMRedisKey.IM_MESSAGE_PRIVATE_QUEUE, serverId.toString());
-        redisMQTemplate.opsForList().rightPush(queueKey, recvInfo);
+        mqPublisher.send(queueKey, recvInfo);
     }
 
     /** 封装群聊 {@link IMRecvInfo} 并入对应 IM-server 的 Redis 群聊队列 */
@@ -354,6 +357,6 @@ public class IMSender {
         recvInfo.setData(data);
         String queueKey = String.join(":", IMRedisKey.IM_MESSAGE_GROUP_QUEUE, serverId.toString());
         // 推送至队列
-        redisMQTemplate.opsForList().rightPush(queueKey, recvInfo);
+        mqPublisher.send(queueKey, recvInfo);
     }
 }

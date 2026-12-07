@@ -1,20 +1,22 @@
 package com.bx.imserver.netty.tcp.endecode;
 
-import com.bx.imcommon.model.IMSendInfo;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.bx.imserver.netty.EncodedSendInfo;
 import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToByteEncoder;
 
-import java.nio.charset.StandardCharsets;
-
-public class MessageProtocolEncoder extends MessageToByteEncoder<IMSendInfo> {
+@ChannelHandler.Sharable
+public class MessageProtocolEncoder extends MessageToByteEncoder<Object> {
 
     @Override
-    protected void encode(ChannelHandlerContext channelHandlerContext, IMSendInfo sendInfo, ByteBuf byteBuf) throws Exception {
-        ObjectMapper objectMapper = new ObjectMapper();
-        String content = objectMapper.writeValueAsString(sendInfo);
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+    public boolean acceptOutboundMessage(Object msg) {
+        return EncodedSendInfo.accepts(msg);
+    }
+
+    @Override
+    protected void encode(ChannelHandlerContext channelHandlerContext, Object msg, ByteBuf byteBuf) {
+        byte[] bytes = EncodedSendInfo.bytesOf(msg);
         // 写入长度
         byteBuf.writeLong(bytes.length);
         // 写入命令体

@@ -3,6 +3,9 @@
     <el-container>
       <el-header height="60px">
         <div class="title">{{ title }}</div>
+        <el-button v-if="isPrivate" class="btn-legal" :type="showLegal ? 'primary' : 'default'" size="small" plain @click="onClickLegal">
+          法律助手
+        </el-button>
         <el-icon class="btn-side" :title="isGroup ? '群聊信息' : '聊天信息'" @click="onClickMore"><MoreFilled /></el-icon>
       </el-header>
       <el-main class="main-wrap">
@@ -104,6 +107,14 @@
               @show-chat-history="showHistoryBox"
               @close="showSide = false" />
           </el-aside>
+          <el-aside v-if="showLegal && isPrivate" class="chat-side-box chat-legal-box" width="380px">
+            <ChatLegalSide
+              :key="conversation.targetId"
+              :peer-id="conversation.targetId"
+              :peer-name="conversation.showName"
+              :conv-key="conversation.key"
+              @close="showLegal = false" />
+          </el-aside>
         </el-container>
       </el-main>
     </el-container>
@@ -129,6 +140,7 @@ import ChatInput, { type ChatInputSubmitItem } from '@/components/chat/ChatInput
 import ChatEmotion from '@/components/chat/ChatEmotion.vue';
 import ChatGroupSide from '@/components/chat/ChatGroupSide.vue';
 import ChatPrivateSide from '@/components/chat/ChatPrivateSide.vue';
+import ChatLegalSide from '@/components/chat/ChatLegalSide.vue';
 import ChatRecord from '@/components/chat/ChatRecord.vue';
 import request from '@/utils/request';
 import ChatHistory from '@/components/chat/ChatHistory.vue';
@@ -180,6 +192,7 @@ const chatHistoryRef = ref<InstanceType<typeof ChatHistory>>();
 const lastScrollTime = ref(0);
 const isSending = ref(false); // 是否正在发消息
 const showSide = ref(false); // 是否显示群聊信息栏
+const showLegal = ref(false); // 是否显示法律助手面板（仅私聊）
 const activeMessageLocalId = ref<string>(); //选中消息
 const userInfo = ref<UserVO>();
 const isReceipt = ref(false);
@@ -714,8 +727,14 @@ const onAudioStateChange = (state: string, message: ChatMessage) => {
   }
 };
 
+const onClickLegal = () => {
+  showLegal.value = !showLegal.value;
+  if (showLegal.value) showSide.value = false;
+};
+
 const onClickMore = () => {
   showSide.value = !showSide.value;
+  if (showSide.value) showLegal.value = false;
   if (showSide.value && isGroup.value && group.value?.id) {
     // 刷新一下群和成员信息
     loadGroup(group.value.id);
@@ -888,6 +907,7 @@ const onNewMessage = async (message: ChatMessage) => {
 const initConversation = async () => {
   userInfo.value = undefined;
   showSide.value = false;
+  showLegal.value = false;
   isReceipt.value = false;
   emoBoxRef.value?.close();
   if (isGroup.value) {
@@ -964,6 +984,12 @@ onUnmounted(() => {
 
     .title {
       font-size: var(--im-font-size-larger);
+    }
+
+    .btn-legal {
+      position: absolute;
+      right: 56px;
+      top: 15px;
     }
 
     .btn-side {
@@ -1151,6 +1177,10 @@ onUnmounted(() => {
 
     &.fullscreen {
       width: 335px !important;
+    }
+
+    &.chat-legal-box {
+      padding: 0;
     }
   }
 }

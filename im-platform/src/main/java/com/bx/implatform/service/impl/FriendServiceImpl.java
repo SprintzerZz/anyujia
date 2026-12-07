@@ -1,5 +1,7 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.service.BlacklistService;
+
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -57,6 +59,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
     private final UserMapper userMapper;
     private final IMClient imClient;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final BlacklistService blacklistService;
     @Lazy
     @Autowired
     private PrivateMessageService privateMessageService;
@@ -107,6 +110,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         if (friendId.equals(userId)) {
             throw new GlobalException("不允许添加自己为好友");
         }
+        blacklistService.checkInteraction(userId, friendId, "对方拒绝添加您为好友");
         // 互相绑定好友关系
         FriendServiceImpl proxy = (FriendServiceImpl)AopContext.currentProxy();
         proxy.bindFriend(userId, friendId);

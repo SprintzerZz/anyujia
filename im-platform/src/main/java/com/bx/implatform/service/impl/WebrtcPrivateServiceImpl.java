@@ -1,5 +1,7 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.service.BlacklistService;
+
 import com.bx.imclient.IMClient;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
@@ -38,12 +40,14 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final PrivateMessageService privateMessageService;
     private final UserStateUtils userStateUtils;
+    private final BlacklistService blacklistService;
 
     @OnlineCheck
     @Override
     public void call(Long uid, String mode, String offer) {
         UserSession session = SessionContext.getSession();
         log.info("发起呼叫,sid:{},uid:{}", session.getUserId(), uid);
+        blacklistService.checkInteraction(session.getUserId(), uid, "对方拒绝了您的通话请求");
         // 创建webrtc会话
         WebrtcPrivateSession webrtcSession = new WebrtcPrivateSession();
         webrtcSession.setCallerId(session.getUserId());

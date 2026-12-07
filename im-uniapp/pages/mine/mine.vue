@@ -27,6 +27,22 @@
 				@tap="onModifyInfo()"></arrow-bar>
 			<arrow-bar title="修改密码" icon="icon-modify-pwd" icon-color="#5daa31"
 				@tap="onModifyPassword()"></arrow-bar>
+			<arrow-bar title="黑名单" @tap="onBlacklist()"></arrow-bar>
+		</bar-group>
+		<bar-group>
+			<arrow-bar title="系统通知" @tap="onNotification()">
+				<text v-if="unreadNotifyCount > 0" class="badge">{{ unreadNotifyCount > 99 ? '99+' : unreadNotifyCount }}</text>
+			</arrow-bar>
+			<arrow-bar title="我的收藏" @tap="onCollect('favorite')"></arrow-bar>
+			<arrow-bar title="浏览足迹" @tap="onCollect('history')"></arrow-bar>
+			<arrow-bar title="看房预约" @tap="onAppointment()"></arrow-bar>
+			<arrow-bar title="我的合同" @tap="onContract()"></arrow-bar>
+			<arrow-bar title="租房法律助手" @tap="onLegalAgent()"></arrow-bar>
+		</bar-group>
+		<bar-group>
+			<arrow-bar title="房东认证" :content="userInfo.isLandlord ? '已认证' : ''" @tap="onLandlordApply()"></arrow-bar>
+			<arrow-bar v-if="userInfo.isLandlord" title="我的房源" @tap="onMyHouses()"></arrow-bar>
+			<arrow-bar v-if="userInfo.isAdmin" title="审核管理" @tap="onAdmin()"></arrow-bar>
 		</bar-group>
 		<bar-group>
 			<btn-bar title="退出登录" type="danger" @tap="onQuit()"></btn-bar>
@@ -36,13 +52,16 @@
 </template>
 
 <script>
-import { userStore } from '@/store/stores.js'
+import { userStore, rentStore } from '@/store/stores.js'
 
 export default {
 	data() {
 		return {}
 	},
 	methods: {
+		onLegalAgent() {
+			uni.navigateTo({ url: '/pages/house/legal-agent' });
+		},
 		onModifyInfo() {
 			uni.navigateTo({
 				url: "/pages/mine/mine-edit"
@@ -51,6 +70,46 @@ export default {
 		onModifyPassword() {
 			uni.navigateTo({
 				url: "/pages/mine/mine-password"
+			})
+		},
+		onBlacklist() {
+			uni.navigateTo({
+				url: "/pages/mine/mine-blacklist"
+			})
+		},
+		onNotification() {
+			uni.navigateTo({
+				url: "/pages/house/notification"
+			})
+		},
+		onCollect(type) {
+			uni.navigateTo({
+				url: "/pages/house/house-collect?type=" + type
+			})
+		},
+		onAppointment() {
+			uni.navigateTo({
+				url: "/pages/house/appointment"
+			})
+		},
+		onContract() {
+			uni.navigateTo({
+				url: "/pages/house/contract-list"
+			})
+		},
+		onLandlordApply() {
+			uni.navigateTo({
+				url: "/pages/house/landlord-apply"
+			})
+		},
+		onMyHouses() {
+			uni.navigateTo({
+				url: "/pages/house/house-mine"
+			})
+		},
+		onAdmin() {
+			uni.navigateTo({
+				url: "/pages/house/house-admin"
 			})
 		},
 		onQuit() {
@@ -65,13 +124,34 @@ export default {
 	computed: {
 		userInfo() {
 			return userStore.userInfo;
+		},
+		unreadNotifyCount() {
+			return rentStore.unreadNotifyCount;
 		}
+	},
+	onShow() {
+		// 角色由管理员审核授予,回到本页时刷新
+		userStore.loadUser().catch((e) => console.log(e));
+		rentStore.refreshBadge();
 	}
 }
 </script>
 
 <style scoped lang="scss">
 .mine {
+	.badge {
+		min-width: 36rpx;
+		height: 36rpx;
+		line-height: 36rpx;
+		padding: 0 10rpx;
+		box-sizing: border-box;
+		border-radius: 18rpx;
+		text-align: center;
+		font-size: $im-font-size-smaller-extra;
+		color: white;
+		background: $im-color-danger;
+	}
+
 	.user-info {
 		background: white;
 		display: flex;

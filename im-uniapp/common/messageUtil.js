@@ -10,6 +10,14 @@ const previewContent = (m) => {
             content = '[文件] ' + JSON.parse(m.content).name;
         } else if (m.type == MESSAGE_TYPE.AUDIO) {
             content = '[语音] ' + JSON.parse(m.content).duration + '"';
+        } else if (m.type == MESSAGE_TYPE.HOUSE_CARD) {
+            content = '[房源] ' + JSON.parse(m.content).title;
+        } else if (m.type == MESSAGE_TYPE.APPOINTMENT_CARD) {
+            const card = JSON.parse(m.content);
+            content = '[看房预约] ' + card.statusText + ' ' + card.title;
+        } else if (m.type == MESSAGE_TYPE.CONTRACT_CARD) {
+            const card = JSON.parse(m.content);
+            content = '[租赁合同] ' + card.statusText + ' ' + card.title;
         } else if (m.type == MESSAGE_TYPE.ACT_RT_VOICE) {
             content = '[语音通话]';
         } else if (m.type == MESSAGE_TYPE.ACT_RT_VIDEO) {

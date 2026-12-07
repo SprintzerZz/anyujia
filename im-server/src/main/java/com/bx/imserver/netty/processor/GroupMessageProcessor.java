@@ -9,8 +9,9 @@ import com.bx.imcommon.model.IMBatchSendResult;
 import com.bx.imcommon.model.IMRecvInfo;
 import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.model.IMUserInfo;
-import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imcommon.util.ThreadPoolExecutorFactory;
+import com.bx.imserver.netty.EncodedSendInfo;
 import com.bx.imserver.netty.UserChannelCtxMap;
 import io.netty.channel.ChannelHandlerContext;
 import lombok.RequiredArgsConstructor;
@@ -30,30 +31,37 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class GroupMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> {
 
-    private final RedisMQTemplate redisMQTemplate;
+    private final MQPublisher mqPublisher;
     private final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
     @Override
     public void process(IMRecvInfo recvInfo) {
         IMUserInfo sender = recvInfo.getSender();
         List<IMUserInfo> receivers = recvInfo.getReceivers();
-        log.info("接收到群消息，发送者:{},接收用户数量:{}，内容:{}", sender.getId(), receivers.size(), recvInfo.getData());
+        log.debug("接收到群消息，发送者:{},接收用户数量:{}", sender.getId(), receivers.size());
         List<IMUserInfo> noChannelReceivers = new ArrayList<>();
         List<IMUserInfo> errorReceivers = new ArrayList<>();
         List<PushTask> pushTasks = new ArrayList<>(receivers.size());
+        IMSendInfo<Object> sendInfo = new IMSendInfo<>();
+        sendInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
+        sendInfo.setData(recvInfo.getData());
+        EncodedSendInfo encoded;
+        try {
+            encoded = EncodedSendInfo.of(sendInfo);
+        } catch (Exception e) {
+            log.error("群消息序列化失败,发送者:{},内容:{}", sender.getId(), recvInfo.getData(), e);
+            sendResult(recvInfo, receivers, IMSendCode.UNKONW_ERROR);
+            return;
+        }
         for (IMUserInfo receiver : receivers) {
             try {
                 ChannelHandlerContext channelCtx =
                     UserChannelCtxMap.getChannelCtx(receiver.getId(), receiver.getTerminal());
                 if (!Objects.isNull(channelCtx)) {
-                    IMSendInfo<Object> sendInfo = new IMSendInfo<>();
-                    sendInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
-                    sendInfo.setData(recvInfo.getData());
-                    pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(sendInfo)));
+                    pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(encoded)));
                 } else {
                     noChannelReceivers.add(receiver);
-                    log.error("未找到channel,发送者:{},接收id:{}，内容:{}", sender.getId(), receiver.getId(),
-                        recvInfo.getData());
+                    log.debug("未找到channel,发送者:{},接收id:{}", sender.getId(), receiver.getId());
                 }
             } catch (Exception e) {
                 errorReceivers.add(receiver);
@@ -74,8 +82,10 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> 
         List<IMUserInfo> asyncErrorReceivers = Collections.synchronizedList(new ArrayList<>());
         AtomicInteger pendingPush = new AtomicInteger(pushTasks.size());
         AtomicBoolean loopFinished = new AtomicBoolean(false);
+        // 最后一个 listener 与循环结束后的检查可能同时看到 pending==0，用 CAS 保证结果只回推一次
+        AtomicBoolean completed = new AtomicBoolean(false);
         Runnable tryComplete = () -> {
-            if (loopFinished.get() && pendingPush.get() == 0) {
+            if (loopFinished.get() && pendingPush.get() == 0 && completed.compareAndSet(false, true)) {
                 sendResult(recvInfo, successReceivers, IMSendCode.SUCCESS);
                 sendResult(recvInfo, asyncErrorReceivers, IMSendCode.UNKONW_ERROR);
             }
@@ -107,7 +117,7 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> 
                 result.setCode(sendCode.code());
                 result.setData(recvInfo.getData());
                 String key = StrUtil.join(":", IMRedisKey.IM_RESULT_GROUP_QUEUE, recvInfo.getServiceName());
-                redisMQTemplate.opsForList().rightPush(key, result);
+                mqPublisher.sendAsync(key, result);
             });
         }
     }

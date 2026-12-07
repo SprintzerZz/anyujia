@@ -1,7 +1,7 @@
 {
-    "name" : "盒子IM",
+    "name" : "anyujia",
     "appid" : "__UNI__69DD57A",
-    "description" : "",
+    "description" : "anyujia 租房与即时通讯平台",
     "versionName" : "4.0.2",
     "versionCode" : 40002,
     "transformPx" : false,
@@ -21,7 +21,10 @@
             "Camera" : {},
             "Record" : {},
             "Bluetooth" : {},
-            "SQLite" : {}
+            "SQLite" : {},
+            "Maps" : {},
+            "Geolocation" : {},
+            "Push" : {}
         },
         "softinput" : {
             "mode" : "adjustResize"
@@ -47,7 +50,9 @@
                     "<uses-feature android:name=\"android.hardware.camera\"/>",
                     "<uses-permission android:name=\"android.permission.WRITE_SETTINGS\"/>",
                     "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />",
-                    "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />"
+                    "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>"
                 ],
                 "abiFilters" : [ "armeabi-v7a", "arm64-v8a", "x86" ],
                 "minSdkVersion" : 21
@@ -64,7 +69,30 @@
             /* SDK配置 */
             "sdkConfigs" : {
                 "ad" : {},
-                "speech" : {}
+                "speech" : {},
+                /* 离线推送:uni-push 2.0,需在 DCloud 开发者中心开通;进程被杀后的推送需配置厂商通道并把 offline 改为 true */
+                "push" : {
+                    "unipush" : {
+                        "version" : "2",
+                        "offline" : false
+                    }
+                },
+                /* 地图找房:填写高德地图开放平台申请的 App Key */
+                "maps" : {
+                    "amap" : {
+                        "name" : "",
+                        "appkey_ios" : "",
+                        "appkey_android" : ""
+                    }
+                },
+                "geolocation" : {
+                    "amap" : {
+                        "name" : "",
+                        "__platform__" : [ "ios", "android" ],
+                        "appkey_ios" : "",
+                        "appkey_android" : ""
+                    }
+                }
             },
             "icons" : {
                 "android" : {
@@ -111,7 +139,13 @@
             "minified" : true
         },
         "usingComponents" : true,
-        "lazyCodeLoading" : "requiredComponents"
+        "lazyCodeLoading" : "requiredComponents",
+        "permission" : {
+            "scope.userLocation" : {
+                "desc" : "用于查找附近房源和发布房源时选择位置"
+            }
+        },
+        "requiredPrivateInfos" : [ "getLocation", "chooseLocation" ]
     },
     "mp-alipay" : {
         "usingComponents" : true
@@ -127,14 +161,22 @@
     },
     "vueVersion" : "3",
     "h5" : {
-        "title" : "盒子IM",
+        "title" : "anyujia",
         "router" : {
             "base" : "/h5/"
+        },
+        /* 地图找房:H5 使用腾讯位置服务,填写申请的 Key */
+        "sdkConfigs" : {
+            "maps" : {
+                "qqmap" : {
+                    "key" : ""
+                }
+            }
         }
     },
     "app-harmony" : {
         "distribute" : {
-            "bundleName" : "com.boxim.chat",
+            "bundleName" : "com.anyujia.app",
             "modules" : {},
             "icons" : {
                 "foreground" : "unpackage/res/icons/192x192.png",

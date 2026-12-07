@@ -52,6 +52,18 @@ const router = createRouter({
           name: 'Setting',
           component: () => import('@/views/SettingView.vue'),
           meta: { title: '设置' }
+        },
+        {
+          path: 'legal',
+          name: 'LegalAgent',
+          component: () => import('@/views/LegalAgentView.vue'),
+          meta: { title: '租房法律助手' }
+        },
+        {
+          path: 'rent-admin',
+          name: 'RentAdmin',
+          component: () => import('@/views/RentAdminView.vue'),
+          meta: { title: '租房管理后台' }
         }
       ]
     }

@@ -31,6 +31,18 @@ const heartCheck = {
   }
 };
 
+// 服务端即将下线:随机延迟后主动断开,由 onclose 走正常的重连流程,避免所有客户端在同一时刻重连
+const scheduleReconnect = (data?: { maxDelayMs?: number }) => {
+  const maxDelay = data?.maxDelayMs || 5000;
+  const socket = websock;
+  setTimeout(() => {
+    // 期间连接可能已被服务端断开并重连成功,不能误关新连接
+    if (websock === socket) {
+      close(3001);
+    }
+  }, Math.floor(Math.random() * maxDelay));
+};
+
 export const connect = (wsurl: string, accessToken: string) => {
   try {
     if (isConnect) {
@@ -47,6 +59,8 @@ export const connect = (wsurl: string, accessToken: string) => {
       } else if (sendInfo.cmd === 1) {
         // 重新开启心跳定时
         heartCheck.reset();
+      } else if (sendInfo.cmd === 6) {
+        scheduleReconnect(sendInfo.data as { maxDelayMs?: number } | undefined);
       } else {
         // 其他消息转发出去
         messageCallBack?.(sendInfo.cmd, sendInfo.data);
@@ -124,6 +138,38 @@ export const sendMessage = (agentData: unknown) => {
   }
   // 若是 正在开启状态，则等待1s后重新调用
   setTimeout(() => sendMessage(agentData), 1000);
+};
+
+// 私聊送达回执：攒一小批再上报，减少上行帧数
+const ACK_BATCH_SIZE = 50;
+const ACK_DELAY_MS = 200;
+let ackIds: number[] = [];
+let ackTimer: ReturnType<typeof setTimeout> | null = null;
+
+const flushAck = () => {
+  if (ackTimer) {
+    clearTimeout(ackTimer);
+    ackTimer = null;
+  }
+  const ids = ackIds;
+  ackIds = [];
+  // 连接已断开时直接丢弃，服务端超时后会补推
+  if (!ids.length || !isConnect || websock?.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  websock.send(JSON.stringify({ cmd: 7, data: { ids } }));
+};
+
+export const ack = (id?: number) => {
+  if (!id) {
+    return;
+  }
+  ackIds.push(id);
+  if (ackIds.length >= ACK_BATCH_SIZE) {
+    flushAck();
+  } else if (!ackTimer) {
+    ackTimer = setTimeout(flushAck, ACK_DELAY_MS);
+  }
 };
 
 export const onConnect = (callback: WsCallback) => {

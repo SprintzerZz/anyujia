@@ -1,0 +1,2511 @@
+{
+  "description": "rental-v1: 128道模型编写、待人工审核的问题；92条官方法条；一条一块；非独立人工盲测。",
+  "sources": [
+    {
+      "id": 1,
+      "title": "中华人民共和国民法典",
+      "issuer": "全国人民代表大会",
+      "regionCode": "GLOBAL",
+      "effectiveFrom": "2021-01-01",
+      "sourceUrl": "https://www.court.gov.cn/zixun/xiangqing/233181.html",
+      "status": 1
+    },
+    {
+      "id": 2,
+      "title": "住房租赁条例",
+      "issuer": "国务院",
+      "regionCode": "GLOBAL",
+      "effectiveFrom": "2025-09-15",
+      "sourceUrl": "https://www.mee.gov.cn/zcwj/gwywj/202507/t20250722_1123995.shtml",
+      "status": 1
+    }
+  ],
+  "chunks": [
+    {
+      "id": 10680,
+      "sourceId": 1,
+      "chunkIndex": 0,
+      "articleNumber": "第六百八十条",
+      "chunkText": "禁止高利放贷，借款的利率不得违反国家有关规定。\n借款合同对支付利息没有约定的，视为没有利息。\n借款合同对支付利息约定不明确，当事人不能达成补充协议的，按照当地或者当事人的交易方式、交易习惯、市场利率等因素确定利息；自然人之间借款的，视为没有利息。"
+    },
+    {
+      "id": 10681,
+      "sourceId": 1,
+      "chunkIndex": 1,
+      "articleNumber": "第六百八十一条",
+      "chunkText": "保证合同是为保障债权的实现，保证人和债权人约定，当债务人不履行到期债务或者发生当事人约定的情形时，保证人履行债务或者承担责任的合同。"
+    },
+    {
+      "id": 10686,
+      "sourceId": 1,
+      "chunkIndex": 2,
+      "articleNumber": "第六百八十六条",
+      "chunkText": "保证的方式包括一般保证和连带责任保证。\n当事人在保证合同中对保证方式没有约定或者约定不明确的，按照一般保证承担保证责任。"
+    },
+    {
+      "id": 10694,
+      "sourceId": 1,
+      "chunkIndex": 3,
+      "articleNumber": "第六百九十四条",
+      "chunkText": "一般保证的债权人在保证期间届满前对债务人提起诉讼或者申请仲裁的，从保证人拒绝承担保证责任的权利消灭之日起，开始计算保证债务的诉讼时效。\n连带责任保证的债权人在保证期间届满前请求保证人承担保证责任的，从债权人请求保证人承担保证责任之日起，开始计算保证债务的诉讼时效。"
+    },
+    {
+      "id": 10700,
+      "sourceId": 1,
+      "chunkIndex": 4,
+      "articleNumber": "第七百条",
+      "chunkText": "保证人承担保证责任后，除当事人另有约定外，有权在其承担保证责任的范围内向债务人追偿，享有债权人对债务人的权利，但是不得损害债权人的利益。"
+    },
+    {
+      "id": 10703,
+      "sourceId": 1,
+      "chunkIndex": 5,
+      "articleNumber": "第七百零三条",
+      "chunkText": "租赁合同是出租人将租赁物交付承租人使用、收益，承租人支付租金的合同。"
+    },
+    {
+      "id": 10704,
+      "sourceId": 1,
+      "chunkIndex": 6,
+      "articleNumber": "第七百零四条",
+      "chunkText": "租赁合同的内容一般包括租赁物的名称、数量、用途、租赁期限、租金及其支付期限和方式、租赁物维修等条款。"
+    },
+    {
+      "id": 10705,
+      "sourceId": 1,
+      "chunkIndex": 7,
+      "articleNumber": "第七百零五条",
+      "chunkText": "租赁期限不得超过二十年。超过二十年的，超过部分无效。\n租赁期限届满，当事人可以续订租赁合同；但是，约定的租赁期限自续订之日起不得超过二十年。"
+    },
+    {
+      "id": 10706,
+      "sourceId": 1,
+      "chunkIndex": 8,
+      "articleNumber": "第七百零六条",
+      "chunkText": "当事人未依照法律、行政法规规定办理租赁合同登记备案手续的，不影响合同的效力。"
+    },
+    {
+      "id": 10707,
+      "sourceId": 1,
+      "chunkIndex": 9,
+      "articleNumber": "第七百零七条",
+      "chunkText": "租赁期限六个月以上的，应当采用书面形式。当事人未采用书面形式，无法确定租赁期限的，视为不定期租赁。"
+    },
+    {
+      "id": 10708,
+      "sourceId": 1,
+      "chunkIndex": 10,
+      "articleNumber": "第七百零八条",
+      "chunkText": "出租人应当按照约定将租赁物交付承租人，并在租赁期限内保持租赁物符合约定的用途。"
+    },
+    {
+      "id": 10709,
+      "sourceId": 1,
+      "chunkIndex": 11,
+      "articleNumber": "第七百零九条",
+      "chunkText": "承租人应当按照约定的方法使用租赁物。对租赁物的使用方法没有约定或者约定不明确，依据本法第五百一十条的规定仍不能确定的，应当根据租赁物的性质使用。"
+    },
+    {
+      "id": 10710,
+      "sourceId": 1,
+      "chunkIndex": 12,
+      "articleNumber": "第七百一十条",
+      "chunkText": "承租人按照约定的方法或者根据租赁物的性质使用租赁物，致使租赁物受到损耗的，不承担赔偿责任。"
+    },
+    {
+      "id": 10711,
+      "sourceId": 1,
+      "chunkIndex": 13,
+      "articleNumber": "第七百一十一条",
+      "chunkText": "承租人未按照约定的方法或者未根据租赁物的性质使用租赁物，致使租赁物受到损失的，出租人可以解除合同并请求赔偿损失。"
+    },
+    {
+      "id": 10712,
+      "sourceId": 1,
+      "chunkIndex": 14,
+      "articleNumber": "第七百一十二条",
+      "chunkText": "出租人应当履行租赁物的维修义务，但是当事人另有约定的除外。"
+    },
+    {
+      "id": 10713,
+      "sourceId": 1,
+      "chunkIndex": 15,
+      "articleNumber": "第七百一十三条",
+      "chunkText": "承租人在租赁物需要维修时可以请求出租人在合理期限内维修。出租人未履行维修义务的，承租人可以自行维修，维修费用由出租人负担。因维修租赁物影响承租人使用的，应当相应减少租金或者延长租期。\n因承租人的过错致使租赁物需要维修的，出租人不承担前款规定的维修义务。"
+    },
+    {
+      "id": 10714,
+      "sourceId": 1,
+      "chunkIndex": 16,
+      "articleNumber": "第七百一十四条",
+      "chunkText": "承租人应当妥善保管租赁物，因保管不善造成租赁物毁损、灭失的，应当承担赔偿责任。"
+    },
+    {
+      "id": 10715,
+      "sourceId": 1,
+      "chunkIndex": 17,
+      "articleNumber": "第七百一十五条",
+      "chunkText": "承租人经出租人同意，可以对租赁物进行改善或者增设他物。\n承租人未经出租人同意，对租赁物进行改善或者增设他物的，出租人可以请求承租人恢复原状或者赔偿损失。"
+    },
+    {
+      "id": 10716,
+      "sourceId": 1,
+      "chunkIndex": 18,
+      "articleNumber": "第七百一十六条",
+      "chunkText": "承租人经出租人同意，可以将租赁物转租给第三人。承租人转租的，承租人与出租人之间的租赁合同继续有效；第三人造成租赁物损失的，承租人应当赔偿损失。\n承租人未经出租人同意转租的，出租人可以解除合同。"
+    },
+    {
+      "id": 10717,
+      "sourceId": 1,
+      "chunkIndex": 19,
+      "articleNumber": "第七百一十七条",
+      "chunkText": "承租人经出租人同意将租赁物转租给第三人，转租期限超过承租人剩余租赁期限的，超过部分的约定对出租人不具有法律约束力，但是出租人与承租人另有约定的除外。"
+    },
+    {
+      "id": 10718,
+      "sourceId": 1,
+      "chunkIndex": 20,
+      "articleNumber": "第七百一十八条",
+      "chunkText": "出租人知道或者应当知道承租人转租，但是在六个月内未提出异议的，视为出租人同意转租。"
+    },
+    {
+      "id": 10719,
+      "sourceId": 1,
+      "chunkIndex": 21,
+      "articleNumber": "第七百一十九条",
+      "chunkText": "承租人拖欠租金的，次承租人可以代承租人支付其欠付的租金和违约金，但是转租合同对出租人不具有法律约束力的除外。\n次承租人代为支付的租金和违约金，可以充抵次承租人应当向承租人支付的租金；超出其应付的租金数额的，可以向承租人追偿。"
+    },
+    {
+      "id": 10720,
+      "sourceId": 1,
+      "chunkIndex": 22,
+      "articleNumber": "第七百二十条",
+      "chunkText": "在租赁期限内因占有、使用租赁物获得的收益，归承租人所有，但是当事人另有约定的除外。"
+    },
+    {
+      "id": 10721,
+      "sourceId": 1,
+      "chunkIndex": 23,
+      "articleNumber": "第七百二十一条",
+      "chunkText": "承租人应当按照约定的期限支付租金。对支付租金的期限没有约定或者约定不明确，依据本法第五百一十条的规定仍不能确定，租赁期限不满一年的，应当在租赁期限届满时支付；租赁期限一年以上的，应当在每届满一年时支付，剩余期限不满一年的，应当在租赁期限届满时支付。"
+    },
+    {
+      "id": 10722,
+      "sourceId": 1,
+      "chunkIndex": 24,
+      "articleNumber": "第七百二十二条",
+      "chunkText": "承租人无正当理由未支付或者迟延支付租金的，出租人可以请求承租人在合理期限内支付；承租人逾期不支付的，出租人可以解除合同。"
+    },
+    {
+      "id": 10723,
+      "sourceId": 1,
+      "chunkIndex": 25,
+      "articleNumber": "第七百二十三条",
+      "chunkText": "因第三人主张权利，致使承租人不能对租赁物使用、收益的，承租人可以请求减少租金或者不支付租金。\n第三人主张权利的，承租人应当及时通知出租人。"
+    },
+    {
+      "id": 10724,
+      "sourceId": 1,
+      "chunkIndex": 26,
+      "articleNumber": "第七百二十四条",
+      "chunkText": "有下列情形之一，非因承租人原因致使租赁物无法使用的，承租人可以解除合同：\n（一）租赁物被司法机关或者行政机关依法查封、扣押；\n（二）租赁物权属有争议；\n（三）租赁物具有违反法律、行政法规关于使用条件的强制性规定情形。"
+    },
+    {
+      "id": 10725,
+      "sourceId": 1,
+      "chunkIndex": 27,
+      "articleNumber": "第七百二十五条",
+      "chunkText": "租赁物在承租人按照租赁合同占有期限内发生所有权变动的，不影响租赁合同的效力。"
+    },
+    {
+      "id": 10726,
+      "sourceId": 1,
+      "chunkIndex": 28,
+      "articleNumber": "第七百二十六条",
+      "chunkText": "出租人出卖租赁房屋的，应当在出卖之前的合理期限内通知承租人，承租人享有以同等条件优先购买的权利；但是，房屋按份共有人行使优先购买权或者出租人将房屋出卖给近亲属的除外。\n出租人履行通知义务后，承租人在十五日内未明确表示购买的，视为承租人放弃优先购买权。"
+    },
+    {
+      "id": 10727,
+      "sourceId": 1,
+      "chunkIndex": 29,
+      "articleNumber": "第七百二十七条",
+      "chunkText": "出租人委托拍卖人拍卖租赁房屋的，应当在拍卖五日前通知承租人。承租人未参加拍卖的，视为放弃优先购买权。"
+    },
+    {
+      "id": 10728,
+      "sourceId": 1,
+      "chunkIndex": 30,
+      "articleNumber": "第七百二十八条",
+      "chunkText": "出租人未通知承租人或者有其他妨害承租人行使优先购买权情形的，承租人可以请求出租人承担赔偿责任。但是，出租人与第三人订立的房屋买卖合同的效力不受影响。"
+    },
+    {
+      "id": 10729,
+      "sourceId": 1,
+      "chunkIndex": 31,
+      "articleNumber": "第七百二十九条",
+      "chunkText": "因不可归责于承租人的事由，致使租赁物部分或者全部毁损、灭失的，承租人可以请求减少租金或者不支付租金；因租赁物部分或者全部毁损、灭失，致使不能实现合同目的的，承租人可以解除合同。"
+    },
+    {
+      "id": 10730,
+      "sourceId": 1,
+      "chunkIndex": 32,
+      "articleNumber": "第七百三十条",
+      "chunkText": "当事人对租赁期限没有约定或者约定不明确，依据本法第五百一十条的规定仍不能确定的，视为不定期租赁；当事人可以随时解除合同，但是应当在合理期限之前通知对方。"
+    },
+    {
+      "id": 10731,
+      "sourceId": 1,
+      "chunkIndex": 33,
+      "articleNumber": "第七百三十一条",
+      "chunkText": "租赁物危及承租人的安全或者健康的，即使承租人订立合同时明知该租赁物质量不合格，承租人仍然可以随时解除合同。"
+    },
+    {
+      "id": 10732,
+      "sourceId": 1,
+      "chunkIndex": 34,
+      "articleNumber": "第七百三十二条",
+      "chunkText": "承租人在房屋租赁期限内死亡的，与其生前共同居住的人或者共同经营人可以按照原租赁合同租赁该房屋。"
+    },
+    {
+      "id": 10733,
+      "sourceId": 1,
+      "chunkIndex": 35,
+      "articleNumber": "第七百三十三条",
+      "chunkText": "租赁期限届满，承租人应当返还租赁物。返还的租赁物应当符合按照约定或者根据租赁物的性质使用后的状态。"
+    },
+    {
+      "id": 10734,
+      "sourceId": 1,
+      "chunkIndex": 36,
+      "articleNumber": "第七百三十四条",
+      "chunkText": "租赁期限届满，承租人继续使用租赁物，出租人没有提出异议的，原租赁合同继续有效，但是租赁期限为不定期。\n租赁期限届满，房屋承租人享有以同等条件优先承租的权利。"
+    },
+    {
+      "id": 10735,
+      "sourceId": 1,
+      "chunkIndex": 37,
+      "articleNumber": "第七百三十五条",
+      "chunkText": "融资租赁合同是出租人根据承租人对出卖人、租赁物的选择，向出卖人购买租赁物，提供给承租人使用，承租人支付租金的合同。"
+    },
+    {
+      "id": 10736,
+      "sourceId": 1,
+      "chunkIndex": 38,
+      "articleNumber": "第七百三十六条",
+      "chunkText": "融资租赁合同的内容一般包括租赁物的名称、数量、规格、技术性能、检验方法，租赁期限，租金构成及其支付期限和方式、币种，租赁期限届满租赁物的归属等条款。\n融资租赁合同应当采用书面形式。"
+    },
+    {
+      "id": 10745,
+      "sourceId": 1,
+      "chunkIndex": 39,
+      "articleNumber": "第七百四十五条",
+      "chunkText": "出租人对租赁物享有的所有权，未经登记，不得对抗善意第三人。"
+    },
+    {
+      "id": 10750,
+      "sourceId": 1,
+      "chunkIndex": 40,
+      "articleNumber": "第七百五十条",
+      "chunkText": "承租人应当妥善保管、使用租赁物。\n承租人应当履行占有租赁物期间的维修义务。"
+    },
+    {
+      "id": 10760,
+      "sourceId": 1,
+      "chunkIndex": 41,
+      "articleNumber": "第七百六十条",
+      "chunkText": "融资租赁合同无效，当事人就该情形下租赁物的归属有约定的，按照其约定；没有约定或者约定不明确的，租赁物应当返还出租人。但是，因承租人原因致使合同无效，出租人不请求返还或者返还后会显著降低租赁物效用的，租赁物的所有权归承租人，由承租人给予出租人合理补偿。"
+    },
+    {
+      "id": 20001,
+      "sourceId": 2,
+      "chunkIndex": 0,
+      "articleNumber": "第一条",
+      "chunkText": "为了规范住房租赁活动，维护住房租赁活动当事人合法权益，稳定住房租赁关系，促进住房租赁市场高质量发展，推动加快建立租购并举的住房制度，制定本条例。"
+    },
+    {
+      "id": 20002,
+      "sourceId": 2,
+      "chunkIndex": 1,
+      "articleNumber": "第二条",
+      "chunkText": "城镇国有土地上住房租赁活动及其监督管理，适用本条例。"
+    },
+    {
+      "id": 20003,
+      "sourceId": 2,
+      "chunkIndex": 2,
+      "articleNumber": "第三条",
+      "chunkText": "住房租赁市场发展应当贯彻党和国家路线方针政策、决策部署，坚持市场主导与政府引导相结合。"
+    },
+    {
+      "id": 20004,
+      "sourceId": 2,
+      "chunkIndex": 3,
+      "articleNumber": "第四条",
+      "chunkText": "国务院住房城乡建设主管部门负责全国住房租赁活动的监督管理工作。\n县级以上地方人民政府房产管理部门负责本行政区域内住房租赁活动的监督管理工作。\n县级以上人民政府市场监督管理、公安等部门依照本条例和其他有关法律、法规的规定，在各自的职责范围内负责住房租赁活动的监督管理工作。"
+    },
+    {
+      "id": 20005,
+      "sourceId": 2,
+      "chunkIndex": 4,
+      "articleNumber": "第五条",
+      "chunkText": "国家鼓励居民家庭将自有房源用于租赁，支持企业盘活改造老旧厂房、商业办公用房、自持商品住房等用于租赁，多渠道增加租赁住房供给。\n国家鼓励出租人和承租人依法建立稳定的住房租赁关系，推动租购住房在享受公共服务上具有同等权利。"
+    },
+    {
+      "id": 20006,
+      "sourceId": 2,
+      "chunkIndex": 5,
+      "articleNumber": "第六条",
+      "chunkText": "从事住房租赁活动，应当遵守法律、法规，遵循平等、自愿、公平、诚信原则，不得危害国家安全、损害公共利益和他人合法权益，不得违背公序良俗。"
+    },
+    {
+      "id": 20007,
+      "sourceId": 2,
+      "chunkIndex": 6,
+      "articleNumber": "第七条",
+      "chunkText": "用于出租的住房应当符合建筑、消防、燃气、室内装饰装修等方面的法律、法规、规章和强制性标准，不得危及人身安全和健康。\n厨房、卫生间、阳台、过道、地下储藏室、车库等非居住空间，不得单独出租用于居住。\n租赁住房单间租住人数上限和人均最低租住面积，应当符合设区的市级以上地方人民政府规定的标准。"
+    },
+    {
+      "id": 20008,
+      "sourceId": 2,
+      "chunkIndex": 7,
+      "articleNumber": "第八条",
+      "chunkText": "出租人和承租人应当使用实名签订住房租赁合同。\n出租人应当按照规定，通过住房租赁管理服务平台等方式将住房租赁合同向租赁住房所在地房产管理部门备案。房产管理部门应当提高住房租赁合同备案服务水平，不得就住房租赁合同备案收取任何费用。\n出租人未办理住房租赁合同备案的，承租人可以办理备案。"
+    },
+    {
+      "id": 20009,
+      "sourceId": 2,
+      "chunkIndex": 8,
+      "articleNumber": "第九条",
+      "chunkText": "出租人应当遵守下列规定：\n（一）向承租人出示身份证明材料、拟出租住房的不动产权属证书或者其他证明其具有合法出租权利的材料，并配合承租人依法查询、核实拟出租住房有关信息；\n（二）核验承租人的身份证明材料，不得将住房出租给拒绝出示身份证明材料的单位或者个人；\n（三）不得擅自进入租赁住房，但是经承租人同意或者依法可以进入的除外。"
+    },
+    {
+      "id": 20010,
+      "sourceId": 2,
+      "chunkIndex": 9,
+      "articleNumber": "第十条",
+      "chunkText": "出租人收取押金的，应当在住房租赁合同中约定押金的数额、返还时间以及扣减押金的情形等事项。除住房租赁合同约定的情形以外，出租人无正当理由不得扣减押金。"
+    },
+    {
+      "id": 20011,
+      "sourceId": 2,
+      "chunkIndex": 10,
+      "articleNumber": "第十一条",
+      "chunkText": "承租人应当遵守下列规定：\n（一）向出租人出示身份证明材料；\n（二）安全、合理使用租赁住房，不得损坏、擅自拆除、停用消防设施或者改动租赁住房承重结构，不得私拉乱接水、电、燃气管线；\n（三）未经出租人同意，不得擅自改变租赁住房用途、拆改室内设施或者改动租赁住房其他结构；\n（四）遵守物业管理规约，不得任意弃置垃圾、超标准排放污染物或者产生噪声、违反规定饲养动物、违章搭建、侵占公共通道、高空抛物或者实施其他损害他人合法权益的行为；\n（五）对出租人依法确需进入租赁住房的，予以配合。"
+    },
+    {
+      "id": 20012,
+      "sourceId": 2,
+      "chunkIndex": 11,
+      "articleNumber": "第十二条",
+      "chunkText": "出租人依法解除住房租赁合同的，应当通知承租人，并为承租人腾退租赁住房留出合理时间。\n出租人不得采取暴力、威胁或者其他非法方式迫使承租人解除住房租赁合同或者腾退租赁住房。"
+    },
+    {
+      "id": 20013,
+      "sourceId": 2,
+      "chunkIndex": 12,
+      "articleNumber": "第十三条",
+      "chunkText": "住房租赁合同连续履行达到规定期限的，出租人按照有关规定享受相应的政策支持，承租人按照有关规定享受相应的基本公共服务。"
+    },
+    {
+      "id": 20014,
+      "sourceId": 2,
+      "chunkIndex": 13,
+      "articleNumber": "第十四条",
+      "chunkText": "国家完善政策措施，培育市场化、专业化的住房租赁企业。\n住房租赁企业，是指以自有住房或者依法取得经营管理权的他人住房开展住房租赁经营业务的企业。住房租赁企业应当具备与其经营规模相适应的自有资金、从业人员和管理能力。\n住房租赁企业出租住房，适用本条例有关出租人的规定。"
+    },
+    {
+      "id": 20015,
+      "sourceId": 2,
+      "chunkIndex": 14,
+      "articleNumber": "第十五条",
+      "chunkText": "住房租赁企业依法登记的经营范围应当使用“住房租赁”的表述。\n住房租赁企业应当自领取营业执照之日起30日内，向所在地县级以上地方人民政府房产管理部门报送开业信息。房产管理部门应当将住房租赁企业开业信息向社会公开。\n住房租赁企业应当在其经营场所醒目位置公示本企业开业信息、服务规范和标准等。"
+    },
+    {
+      "id": 20016,
+      "sourceId": 2,
+      "chunkIndex": 15,
+      "articleNumber": "第十六条",
+      "chunkText": "住房租赁企业发布的住房地址、面积、租金等房源信息应当真实、准确、完整，在其经营场所、互联网等不同渠道发布的房源信息应当一致，发布的房源图片应当与实物房源一致，不得发布虚假或者误导性房源信息，不得隐瞒或者拒绝提供拟出租住房的有关重要信息。"
+    },
+    {
+      "id": 20017,
+      "sourceId": 2,
+      "chunkIndex": 16,
+      "articleNumber": "第十七条",
+      "chunkText": "住房租赁企业应当建立住房租赁档案，如实记载相关信息，并健全住房租赁信息查验等内部管理制度。\n住房租赁企业不得非法收集、使用、加工、传输他人个人信息，不得非法买卖、提供或者公开他人个人信息。"
+    },
+    {
+      "id": 20018,
+      "sourceId": 2,
+      "chunkIndex": 17,
+      "articleNumber": "第十八条",
+      "chunkText": "住房租赁企业应当按照规定向所在地县级以上地方人民政府房产管理部门报送其经营的租赁住房信息及其变化情况。"
+    },
+    {
+      "id": 20019,
+      "sourceId": 2,
+      "chunkIndex": 18,
+      "articleNumber": "第十九条",
+      "chunkText": "从事转租经营的住房租赁企业应当按照规定设立住房租赁资金监管账户并向社会公示，并通过该账户办理住房租赁资金收付业务，具体办法由国务院住房城乡建设主管部门会同国务院有关部门制定。"
+    },
+    {
+      "id": 20020,
+      "sourceId": 2,
+      "chunkIndex": 19,
+      "articleNumber": "第二十条",
+      "chunkText": "自然人转租他人住房开展住房租赁经营业务，经营规模达到国务院住房城乡建设主管部门会同国务院市场监督管理部门等有关部门规定标准的，适用本条例有关住房租赁企业的规定。"
+    },
+    {
+      "id": 20021,
+      "sourceId": 2,
+      "chunkIndex": 20,
+      "articleNumber": "第二十一条",
+      "chunkText": "从事住房租赁业务的房地产经纪机构（以下简称住房租赁经纪机构）应当具备与其经营规模相适应的自有资金、从业人员和管理能力。"
+    },
+    {
+      "id": 20022,
+      "sourceId": 2,
+      "chunkIndex": 21,
+      "articleNumber": "第二十二条",
+      "chunkText": "住房租赁经纪机构应当将其从业人员名单向所在地县级以上地方人民政府房产管理部门备案。住房租赁经纪机构的从业人员不得同时在两个或者两个以上住房租赁经纪机构从事业务。\n住房租赁经纪机构的从业人员不得以个人名义承接住房租赁经纪业务。"
+    },
+    {
+      "id": 20023,
+      "sourceId": 2,
+      "chunkIndex": 22,
+      "articleNumber": "第二十三条",
+      "chunkText": "住房租赁经纪机构发布房源信息前，应当核对并记录委托人的身份信息、住房权属信息，实地查看房源，与委托人签订住房租赁经纪服务合同，编制住房状况说明书。住房租赁经纪服务合同、住房状况说明书应当加盖住房租赁经纪机构印章，并按照有关规定保存。"
+    },
+    {
+      "id": 20024,
+      "sourceId": 2,
+      "chunkIndex": 23,
+      "articleNumber": "第二十四条",
+      "chunkText": "本条例第十五条第二款和第三款、第十六条、第十七条的规定，适用于住房租赁经纪机构。"
+    },
+    {
+      "id": 20025,
+      "sourceId": 2,
+      "chunkIndex": 24,
+      "articleNumber": "第二十五条",
+      "chunkText": "住房租赁经纪机构不得有下列行为：\n（一）为出租不符合建筑、消防、燃气、室内装饰装修等方面的法律、法规、规章或者强制性标准的住房提供经纪服务；\n（二）为单独出租厨房、卫生间、阳台、过道、地下储藏室、车库等非居住空间用于居住提供经纪服务；\n（三）为单间租住人数上限或者人均最低租住面积不符合规定标准的住房出租提供经纪服务；\n（四）代收、代付住房租金、押金；\n（五）未经当事人同意，以当事人名义签订住房租赁合同；\n（六）法律、法规、规章禁止从事的其他行为。"
+    },
+    {
+      "id": 20026,
+      "sourceId": 2,
+      "chunkIndex": 25,
+      "articleNumber": "第二十六条",
+      "chunkText": "住房租赁经纪机构应当对收费服务项目明码标价，不得在标价之外加价或者收取未予标明的费用。"
+    },
+    {
+      "id": 20027,
+      "sourceId": 2,
+      "chunkIndex": 26,
+      "articleNumber": "第二十七条",
+      "chunkText": "出租人和承租人通过住房租赁经纪机构签订住房租赁合同的，由住房租赁经纪机构办理住房租赁合同备案。"
+    },
+    {
+      "id": 20028,
+      "sourceId": 2,
+      "chunkIndex": 27,
+      "articleNumber": "第二十八条",
+      "chunkText": "国务院住房城乡建设主管部门会同国务院市场监督管理部门制定并公布住房租赁合同、住房租赁经纪服务合同示范文本。"
+    },
+    {
+      "id": 20029,
+      "sourceId": 2,
+      "chunkIndex": 28,
+      "articleNumber": "第二十九条",
+      "chunkText": "设区的市级以上地方人民政府应当建立住房租金监测机制，定期公布本行政区域内不同区域、不同类型住房的租金水平信息。"
+    },
+    {
+      "id": 20030,
+      "sourceId": 2,
+      "chunkIndex": 29,
+      "articleNumber": "第三十条",
+      "chunkText": "县级以上地方人民政府房产管理部门应当通过住房租赁管理服务平台开展合同备案、租赁住房信息管理、统计监测等管理与服务，并与民政、自然资源、教育、市场监督管理、金融管理、公安、税务、统计等部门建立信息共享机制。"
+    },
+    {
+      "id": 20031,
+      "sourceId": 2,
+      "chunkIndex": 30,
+      "articleNumber": "第三十一条",
+      "chunkText": "县级以上地方人民政府房产管理部门应当会同有关部门加强对住房租赁活动的监督检查，依法及时处理违法行为。"
+    },
+    {
+      "id": 20032,
+      "sourceId": 2,
+      "chunkIndex": 31,
+      "articleNumber": "第三十二条",
+      "chunkText": "县级以上地方人民政府房产管理部门可以委托实施单位承担住房租赁管理的支持辅助等相关具体工作。房产管理部门委托的实施单位不得以营利为目的。\n县级以上地方人民政府房产管理部门应当对其委托的实施单位加强监督，并对实施单位在委托范围内的行为后果承担法律责任。"
+    },
+    {
+      "id": 20033,
+      "sourceId": 2,
+      "chunkIndex": 32,
+      "articleNumber": "第三十三条",
+      "chunkText": "县级以上地方人民政府房产管理部门应当会同有关部门、住房租赁相关行业组织加强住房租赁行业诚信建设，建立住房租赁企业、住房租赁经纪机构及其从业人员信用评价制度，将相关违法违规行为记入信用记录，纳入全国信用信息共享平台，并根据信用状况实施分级分类监管。"
+    },
+    {
+      "id": 20034,
+      "sourceId": 2,
+      "chunkIndex": 33,
+      "articleNumber": "第三十四条",
+      "chunkText": "住房租赁相关行业组织应当建立健全行业规范，加强行业自律管理，促进行业健康发展。"
+    },
+    {
+      "id": 20035,
+      "sourceId": 2,
+      "chunkIndex": 34,
+      "articleNumber": "第三十五条",
+      "chunkText": "在住房租赁活动中，因押金返还、住房维修、住房腾退等产生纠纷的，由出租人和承租人协商解决；协商不成的，可以依法申请调解、仲裁或者提起诉讼。"
+    },
+    {
+      "id": 20036,
+      "sourceId": 2,
+      "chunkIndex": 35,
+      "articleNumber": "第三十六条",
+      "chunkText": "提供住房租赁信息发布服务的网络平台经营者（以下简称网络平台经营者）应当核验住房租赁信息发布者的真实身份信息。\n网络平台经营者知道或者应当知道信息发布者有提供虚假信息等违法情形的，应当依法采取删除相关信息等必要措施，保存相关记录，并向有关部门报告。\n网络平台经营者不得代收、代付住房租金、押金。"
+    },
+    {
+      "id": 20037,
+      "sourceId": 2,
+      "chunkIndex": 36,
+      "articleNumber": "第三十七条",
+      "chunkText": "出租人应当按规定如实登记并报送承租人及实际居住人信息，发现违法犯罪活动应当及时向公安机关报告。具体办法由国务院公安部门制定。\n承租人不得利用租赁住房实施违法犯罪活动。"
+    },
+    {
+      "id": 20038,
+      "sourceId": 2,
+      "chunkIndex": 37,
+      "articleNumber": "第三十八条",
+      "chunkText": "有下列情形之一的，依照有关法律、法规、规章的规定处罚：\n（一）出租不符合建筑、消防、燃气、室内装饰装修等方面的法律、法规、规章或者强制性标准的住房；\n（二）损坏、擅自拆除、停用消防设施；\n（三）改动租赁住房承重结构；\n（四）私拉乱接水、电、燃气管线。"
+    },
+    {
+      "id": 20039,
+      "sourceId": 2,
+      "chunkIndex": 38,
+      "articleNumber": "第三十九条",
+      "chunkText": "将厨房、卫生间、阳台、过道、地下储藏室、车库等非居住空间单独出租用于居住，或者租赁住房不符合规定的单间租住人数上限或者人均最低租住面积标准的，由县级以上地方人民政府房产管理部门责令改正，给予警告；拒不改正的，对单位处2万元以上10万元以下的罚款，对个人处2000元以上1万元以下的罚款；有违法所得的，没收违法所得。"
+    },
+    {
+      "id": 20040,
+      "sourceId": 2,
+      "chunkIndex": 39,
+      "articleNumber": "第四十条",
+      "chunkText": "住房租赁企业、住房租赁经纪机构不具备与其经营规模相适应的自有资金、从业人员、管理能力的，由县级以上地方人民政府房产管理部门责令改正，给予警告；拒不改正、造成严重后果的，责令停业整顿。"
+    },
+    {
+      "id": 20041,
+      "sourceId": 2,
+      "chunkIndex": 40,
+      "articleNumber": "第四十一条",
+      "chunkText": "住房租赁企业、住房租赁经纪机构有下列情形之一的，由县级以上地方人民政府房产管理部门责令改正，给予警告；拒不改正的，处2万元以上10万元以下的罚款：\n（一）未按照规定报送开业信息；\n（二）未在其经营场所醒目位置公示本企业开业信息、服务规范和标准等；\n（三）未建立住房租赁档案并如实记载相关信息，或者未健全住房租赁信息查验等内部管理制度；\n（四）未按照规定办理住房租赁合同备案。\n住房租赁企业未按照规定报送其经营的租赁住房信息及其变化情况，或者住房租赁经纪机构未按照规定与委托人签订住房租赁经纪服务合同或者未编制住房状况说明书的，依照前款规定处罚。"
+    },
+    {
+      "id": 20042,
+      "sourceId": 2,
+      "chunkIndex": 41,
+      "articleNumber": "第四十二条",
+      "chunkText": "住房租赁企业、住房租赁经纪机构发布虚假或者误导性房源信息，隐瞒或者拒绝提供拟出租住房有关重要信息的，由县级以上地方人民政府房产管理部门责令改正，给予警告，处2万元以上10万元以下的罚款；有违法所得的，没收违法所得；拒不改正的，责令停业整顿；情节严重的，由县级以上地方人民政府房产管理部门提请同级市场监督管理部门依法吊销其营业执照。\n住房租赁企业、住房租赁经纪机构非法收集、使用、加工、传输他人个人信息，或者非法买卖、提供或者公开他人个人信息的，依照有关个人信息保护的法律、法规的规定处罚。"
+    },
+    {
+      "id": 20043,
+      "sourceId": 2,
+      "chunkIndex": 42,
+      "articleNumber": "第四十三条",
+      "chunkText": "从事转租经营的住房租赁企业未按照规定设立住房租赁资金监管账户并向社会公示，或者未按照规定通过该账户办理住房租赁资金收付业务的，由县级以上地方人民政府房产管理部门责令改正，给予警告，处2万元以上10万元以下的罚款；拒不改正的，处10万元以上50万元以下的罚款。"
+    },
+    {
+      "id": 20044,
+      "sourceId": 2,
+      "chunkIndex": 43,
+      "articleNumber": "第四十四条",
+      "chunkText": "住房租赁经纪机构有下列情形之一的，由县级以上地方人民政府房产管理部门责令改正，给予警告，处2万元以上10万元以下的罚款；有违法所得的，没收违法所得；拒不改正的，责令停业整顿：\n（一）发布房源信息前未核对并记录委托人的身份信息、住房权属信息，或者未实地查看房源；\n（二）为出租不符合建筑、消防、燃气、室内装饰装修等方面的法律、法规、规章或者强制性标准的住房提供经纪服务；\n（三）为单独出租厨房、卫生间、阳台、过道、地下储藏室、车库等非居住空间用于居住提供经纪服务；\n（四）为单间租住人数上限或者人均最低租住面积不符合规定标准的住房出租提供经纪服务；\n（五）代收、代付住房租金、押金；\n（六）未经当事人同意，以当事人名义签订住房租赁合同；\n（七）未按规定将其从业人员名单备案。\n网络平台经营者代收、代付住房租金、押金的，依照前款规定处罚。"
+    },
+    {
+      "id": 20045,
+      "sourceId": 2,
+      "chunkIndex": 44,
+      "articleNumber": "第四十五条",
+      "chunkText": "住房租赁经纪机构的从业人员同时在两个或者两个以上住房租赁经纪机构从事业务，或者以个人名义承接住房租赁经纪业务的，由县级以上地方人民政府房产管理部门责令改正，给予警告，可以处1万元以下的罚款；有违法所得的，没收违法所得；拒不改正的，1年内不得从事住房租赁经纪业务；情节严重的，5年内不得从事住房租赁经纪业务。"
+    },
+    {
+      "id": 20046,
+      "sourceId": 2,
+      "chunkIndex": 45,
+      "articleNumber": "第四十六条",
+      "chunkText": "网络平台经营者未履行核验责任的，县级以上地方人民政府房产管理部门应当通报网信部门，由网信部门依据职责予以处置，可以处10万元以下的罚款；情节严重的，可以责令暂停相关业务或者停业整顿。"
+    },
+    {
+      "id": 20047,
+      "sourceId": 2,
+      "chunkIndex": 46,
+      "articleNumber": "第四十七条",
+      "chunkText": "房产管理部门和其他有关部门工作人员在住房租赁活动监督管理工作中滥用职权、玩忽职守、徇私舞弊的，依法给予处分。"
+    },
+    {
+      "id": 20048,
+      "sourceId": 2,
+      "chunkIndex": 47,
+      "articleNumber": "第四十八条",
+      "chunkText": "违反本条例规定，给他人造成损失的，依法承担赔偿责任；构成违反治安管理行为的，由公安机关依法给予治安管理处罚；构成犯罪的，依法追究刑事责任。"
+    },
+    {
+      "id": 20049,
+      "sourceId": 2,
+      "chunkIndex": 48,
+      "articleNumber": "第四十九条",
+      "chunkText": "保障性住房的租赁活动及其监督管理，国家另有规定的，从其规定。\n集体土地上住房租赁活动，由省、自治区、直辖市人民政府根据实际情况，制定管理办法。"
+    },
+    {
+      "id": 20050,
+      "sourceId": 2,
+      "chunkIndex": 49,
+      "articleNumber": "第五十条",
+      "chunkText": "本条例自2025年9月15日起施行。"
+    }
+  ],
+  "questions": [
+    {
+      "id": "rental-001",
+      "query": "我花钱住别人的房子，这种关系法律上叫什么？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10703": 3
+      },
+      "family": "definition",
+      "queryType": "natural",
+      "rationale": "租赁合同定义及双方给付义务"
+    },
+    {
+      "id": "rental-002",
+      "query": "房主让我住他的公寓，我每月给他钱，双方各要做什么？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10703": 3
+      },
+      "family": "definition",
+      "queryType": "natural",
+      "rationale": "租赁合同定义及双方给付义务"
+    },
+    {
+      "id": "rental-003",
+      "query": "租房和把房子买下来到底差在哪，先看哪条规定？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10703": 3
+      },
+      "family": "definition",
+      "queryType": "natural",
+      "rationale": "租赁合同定义及双方给付义务"
+    },
+    {
+      "id": "rental-004",
+      "query": "第一次租房，纸上除了价格还得写清哪些东西？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10704": 3
+      },
+      "family": "contents",
+      "queryType": "natural",
+      "rationale": "租赁合同通常包含的事项"
+    },
+    {
+      "id": "rental-005",
+      "query": "租房只写了月租，房间用途和交钱方式是不是也该写上？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10704": 3
+      },
+      "family": "contents",
+      "queryType": "natural",
+      "rationale": "租赁合同通常包含的事项"
+    },
+    {
+      "id": "rental-006",
+      "query": "准备签租约，家具数量、能住多久和谁负责修东西要列进去吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10704": 3
+      },
+      "family": "contents",
+      "queryType": "natural",
+      "rationale": "租赁合同通常包含的事项"
+    },
+    {
+      "id": "rental-007",
+      "query": "房东想一次把房子租给我三十年，后面几年也算数吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10705": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "最长租期及续订上限"
+    },
+    {
+      "id": "rental-008",
+      "query": "店铺租满二十年后还能再签一轮吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10705": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "最长租期及续订上限"
+    },
+    {
+      "id": "rental-009",
+      "query": "租房续签时约了二十五年，法律对年限有上限吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10705": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "最长租期及续订上限"
+    },
+    {
+      "id": "rental-010",
+      "query": "房东说没去登记所以之前签的租约都不算，真的吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10706": 3,
+        "20008": 2
+      },
+      "family": "filing",
+      "queryType": "natural",
+      "rationale": "备案不影响效力；条例规定备案办理"
+    },
+    {
+      "id": "rental-011",
+      "query": "城里租的公寓没在平台备案，房东能拿这个理由不认合同吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10706": 3,
+        "20008": 2
+      },
+      "family": "filing",
+      "queryType": "natural",
+      "rationale": "备案不影响效力；条例规定备案办理"
+    },
+    {
+      "id": "rental-012",
+      "query": "我们租房协议签了但还没备案，是不是就没有法律效力？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10706": 3,
+        "20008": 2
+      },
+      "family": "filing",
+      "queryType": "natural",
+      "rationale": "备案不影响效力；条例规定备案办理"
+    },
+    {
+      "id": "rental-013",
+      "query": "口头说好租一年，后来谁也证明不了租到几月，这算什么租期？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10707": 3,
+        "10730": 2
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "六个月以上书面形式及期限不明后果"
+    },
+    {
+      "id": "rental-014",
+      "query": "打算住八个月，只靠口头讲好不用签纸质协议行不行？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10707": 3,
+        "10730": 2
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "六个月以上书面形式及期限不明后果"
+    },
+    {
+      "id": "rental-015",
+      "query": "我跟房主说租两年却没留下书面记录，现在时间说不清怎么办？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10707": 3,
+        "10730": 2
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "六个月以上书面形式及期限不明后果"
+    },
+    {
+      "id": "rental-016",
+      "query": "钱都交了房主却迟迟不给钥匙，哪条说他必须交房？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10708": 3
+      },
+      "family": "delivery",
+      "queryType": "natural",
+      "rationale": "交付并在租期内保持约定用途"
+    },
+    {
+      "id": "rental-017",
+      "query": "我租的是能营业的铺面，房主交来的地方根本开不了店，他有什么义务？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10708": 3
+      },
+      "family": "delivery",
+      "queryType": "natural",
+      "rationale": "交付并在租期内保持约定用途"
+    },
+    {
+      "id": "rental-018",
+      "query": "租期中房主说只管最初交房，之后能不能用都不管，有依据吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10708": 3
+      },
+      "family": "delivery",
+      "queryType": "natural",
+      "rationale": "交付并在租期内保持约定用途"
+    },
+    {
+      "id": "rental-019",
+      "query": "租来住的房间能直接改成接待顾客的小工作室吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10709": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "按约定或性质使用；住房用途限制"
+    },
+    {
+      "id": "rental-020",
+      "query": "租房时没有讲怎么使用，租客是不是想怎么用都行？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10709": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "按约定或性质使用；住房用途限制"
+    },
+    {
+      "id": "rental-021",
+      "query": "租约写只供居住，我拿来做生意需要考虑哪些规定？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10709": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "按约定或性质使用；住房用途限制"
+    },
+    {
+      "id": "rental-022",
+      "query": "住了三年地板自然磨旧了，退房时都得我赔吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10710": 3
+      },
+      "family": "wear",
+      "queryType": "natural",
+      "rationale": "依约正常使用造成损耗不承担赔偿"
+    },
+    {
+      "id": "rental-023",
+      "query": "正常开关门留下的小磨痕，房主要求按新门价格赔，合理吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10710": 3
+      },
+      "family": "wear",
+      "queryType": "natural",
+      "rationale": "依约正常使用造成损耗不承担赔偿"
+    },
+    {
+      "id": "rental-024",
+      "query": "沙发按正常方式用旧了，我要负责买一套新的给房东吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10710": 3
+      },
+      "family": "wear",
+      "queryType": "natural",
+      "rationale": "依约正常使用造成损耗不承担赔偿"
+    },
+    {
+      "id": "rental-025",
+      "query": "我把出租屋当仓库超量堆货压坏地板，房东能赶我走并索赔吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10711": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "未按约定使用造成损失的解除及赔偿"
+    },
+    {
+      "id": "rental-026",
+      "query": "说好用来居住却拿去加工产品弄坏屋子，房主有什么权利？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10711": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "未按约定使用造成损失的解除及赔偿"
+    },
+    {
+      "id": "rental-027",
+      "query": "我没按说好的方式使用租来的门面造成损失，除了赔钱还可能解约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10711": 3,
+        "20011": 2
+      },
+      "family": "use",
+      "queryType": "natural",
+      "rationale": "未按约定使用造成损失的解除及赔偿"
+    },
+    {
+      "id": "rental-028",
+      "query": "热水器自然坏了，租房协议没写谁修，默认轮到谁出面？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10712": 3,
+        "10713": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "维修义务默认分配及履行"
+    },
+    {
+      "id": "rental-029",
+      "query": "出租屋电路老化，房主说合同没写维修就与他无关，对吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10712": 3,
+        "10713": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "维修义务默认分配及履行"
+    },
+    {
+      "id": "rental-030",
+      "query": "租来的房子需要正常修缮，双方没特别约定，谁负责任？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10712": 3,
+        "10713": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "维修义务默认分配及履行"
+    },
+    {
+      "id": "rental-031",
+      "query": "水管坏了催了好几次还没人来，我能先找师傅修再让房东付钱吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10713": 3,
+        "10712": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "催修、自修费用、减租及承租人过错例外"
+    },
+    {
+      "id": "rental-032",
+      "query": "房子大修让我半个月没法正常住，房租能少交或者租期延长吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10713": 3,
+        "10712": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "催修、自修费用、减租及承租人过错例外"
+    },
+    {
+      "id": "rental-033",
+      "query": "我自己乱用把设备搞坏了，也能让房主承担维修费吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10713": 3,
+        "10712": 2
+      },
+      "family": "repair",
+      "queryType": "natural",
+      "rationale": "催修、自修费用、减租及承租人过错例外"
+    },
+    {
+      "id": "rental-034",
+      "query": "出门忘关窗把房东家具泡坏了，这笔损失谁承担？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10714": 3
+      },
+      "family": "custody",
+      "queryType": "natural",
+      "rationale": "保管不善造成损坏或灭失"
+    },
+    {
+      "id": "rental-035",
+      "query": "租来的设备没好好保管弄丢了，租客需要赔吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10714": 3
+      },
+      "family": "custody",
+      "queryType": "natural",
+      "rationale": "保管不善造成损坏或灭失"
+    },
+    {
+      "id": "rental-036",
+      "query": "长期不照看租来的屋子造成损坏，法律对租客保管责任怎么说？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10714": 3
+      },
+      "family": "custody",
+      "queryType": "natural",
+      "rationale": "保管不善造成损坏或灭失"
+    },
+    {
+      "id": "rental-037",
+      "query": "我想在出租屋装固定柜子，需要先问房东吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10715": 3,
+        "20011": 2
+      },
+      "family": "alteration",
+      "queryType": "natural",
+      "rationale": "改善增设须同意及恢复原状"
+    },
+    {
+      "id": "rental-038",
+      "query": "没问房主就在屋里做了装修，他能让我拆掉恢复吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10715": 3,
+        "20011": 2
+      },
+      "family": "alteration",
+      "queryType": "natural",
+      "rationale": "改善增设须同意及恢复原状"
+    },
+    {
+      "id": "rental-039",
+      "query": "租客自作主张加装设施，房主能要求赔损失还是只能接受？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10715": 3,
+        "20011": 2
+      },
+      "family": "alteration",
+      "queryType": "natural",
+      "rationale": "改善增设须同意及恢复原状"
+    },
+    {
+      "id": "rental-040",
+      "query": "没和房东打招呼就把卧室租给同事，房东能解约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10716": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租同意、原租约存续及第三人损坏责任"
+    },
+    {
+      "id": "rental-041",
+      "query": "房东同意我转租了，后来朋友把屋子弄坏，房东还能找我赔吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10716": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租同意、原租约存续及第三人损坏责任"
+    },
+    {
+      "id": "rental-042",
+      "query": "把租来的房子转给别人后，我跟原房东的租约自动结束了吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10716": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租同意、原租约存续及第三人损坏责任"
+    },
+    {
+      "id": "rental-043",
+      "query": "我的租约只剩半年，却把房子转给别人一年，后半年能约束房东吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10717": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租期限超出剩余租期的约束力"
+    },
+    {
+      "id": "rental-044",
+      "query": "房主同意转租，但没同意延长时间，二房东多租出去的那段怎么算？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10717": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租期限超出剩余租期的约束力"
+    },
+    {
+      "id": "rental-045",
+      "query": "我从租客那里租房，期限比他自己的还长，原房东必须认可吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10717": 3
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "转租期限超出剩余租期的约束力"
+    },
+    {
+      "id": "rental-046",
+      "query": "房东早知道我转租，七个月都没反对，现在还能说从没同意吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10718": 3,
+        "10716": 2
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "知悉转租六个月不异议视为同意"
+    },
+    {
+      "id": "rental-047",
+      "query": "房主知道我把房间租给别人半年多了，一直没吭声，法律怎么看？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10718": 3,
+        "10716": 2
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "知悉转租六个月不异议视为同意"
+    },
+    {
+      "id": "rental-048",
+      "query": "房东发现转租后一直不表态，多长时间不反对会算默认？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10718": 3,
+        "10716": 2
+      },
+      "family": "sublet",
+      "queryType": "natural",
+      "rationale": "知悉转租六个月不异议视为同意"
+    },
+    {
+      "id": "rental-049",
+      "query": "二房东拖欠大房东的钱，我能替他交上避免被收房吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10719": 3
+      },
+      "family": "sublet_payment",
+      "queryType": "natural",
+      "rationale": "次承租人代付欠租及抵扣追偿"
+    },
+    {
+      "id": "rental-050",
+      "query": "我替转租给我的人补了欠租，之后能从该给他的房租里扣吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10719": 3
+      },
+      "family": "sublet_payment",
+      "queryType": "natural",
+      "rationale": "次承租人代付欠租及抵扣追偿"
+    },
+    {
+      "id": "rental-051",
+      "query": "为了保住房子我代二房东交的钱超过我应付租金，多出的能追回吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10719": 3
+      },
+      "family": "sublet_payment",
+      "queryType": "natural",
+      "rationale": "次承租人代付欠租及抵扣追偿"
+    },
+    {
+      "id": "rental-052",
+      "query": "租了一片果园，自己经营卖果子的收入默认归谁？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10720": 3
+      },
+      "family": "income",
+      "queryType": "natural",
+      "rationale": "租赁物使用收益归属，约定除外"
+    },
+    {
+      "id": "rental-053",
+      "query": "租来的设备赚到的钱，没另外说好时要交给出租人吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10720": 3
+      },
+      "family": "income",
+      "queryType": "natural",
+      "rationale": "租赁物使用收益归属，约定除外"
+    },
+    {
+      "id": "rental-054",
+      "query": "利用租来的东西取得收益，房主能说所有收益都天然归他吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10720": 3
+      },
+      "family": "income",
+      "queryType": "natural",
+      "rationale": "租赁物使用收益归属，约定除外"
+    },
+    {
+      "id": "rental-055",
+      "query": "租房没写几号交钱，补充也谈不拢，只有八个月租期该何时付？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10721": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "租金支付期限不明的补充规则"
+    },
+    {
+      "id": "rental-056",
+      "query": "租了两年却一直没约定付款时间，法律有兜底的交钱时间吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10721": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "租金支付期限不明的补充规则"
+    },
+    {
+      "id": "rental-057",
+      "query": "三年半的租约没写支付时间，最后那半年的租金什么时候给？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10721": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "租金支付期限不明的补充规则"
+    },
+    {
+      "id": "rental-058",
+      "query": "房租晚交一天房东就说立即作废，能直接这么做吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10722": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "无正当理由欠租须合理期限催告"
+    },
+    {
+      "id": "rental-059",
+      "query": "拖了房租，房主让我在合理时间补上，我还是不交会怎样？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10722": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "无正当理由欠租须合理期限催告"
+    },
+    {
+      "id": "rental-060",
+      "query": "房东想因为欠租解除租约，是不是应该先给补交的时间？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10722": 3
+      },
+      "family": "rent_payment",
+      "queryType": "natural",
+      "rationale": "无正当理由欠租须合理期限催告"
+    },
+    {
+      "id": "rental-061",
+      "query": "真正的产权人找上门不让我住，我还能要求少交房租吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10723": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "第三人主张权利妨碍使用，减免租及通知"
+    },
+    {
+      "id": "rental-062",
+      "query": "有人说房子是他的并阻止我使用，我需要及时告诉出租人吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10723": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "第三人主张权利妨碍使用，减免租及通知"
+    },
+    {
+      "id": "rental-063",
+      "query": "第三人来主张房屋权利导致我住不了，这段时间租金还要照给吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10723": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "第三人主张权利妨碍使用，减免租及通知"
+    },
+    {
+      "id": "rental-064",
+      "query": "我没犯错但租的房子被法院查封住不了了，能解除租约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10724": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "非承租人原因查封、权属争议或违法使用条件导致无法使用"
+    },
+    {
+      "id": "rental-065",
+      "query": "房屋产权争议弄得无法居住，租客能退出合同吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10724": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "非承租人原因查封、权属争议或违法使用条件导致无法使用"
+    },
+    {
+      "id": "rental-066",
+      "query": "租来的房屋违反法定使用条件导致不能用，又不是我的原因，可以解约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10724": 3
+      },
+      "family": "third_party",
+      "queryType": "natural",
+      "rationale": "非承租人原因查封、权属争议或违法使用条件导致无法使用"
+    },
+    {
+      "id": "rental-067",
+      "query": "房东把房子卖了，新房主说我马上得搬，原来的租约还算吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10725": 3
+      },
+      "family": "sale",
+      "queryType": "natural",
+      "rationale": "所有权变动不破租赁"
+    },
+    {
+      "id": "rental-068",
+      "query": "房子在租期内换了主人，我剩下的租期会消失吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10725": 3
+      },
+      "family": "sale",
+      "queryType": "natural",
+      "rationale": "所有权变动不破租赁"
+    },
+    {
+      "id": "rental-069",
+      "query": "已经交付给我住的房子被转手，买家可以不承认之前的租约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10725": 3
+      },
+      "family": "sale",
+      "queryType": "natural",
+      "rationale": "所有权变动不破租赁"
+    },
+    {
+      "id": "rental-070",
+      "query": "房主要卖我正在租的房子，同样价格是不是应该先问我买不买？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10726": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "同等条件优先购买、亲属等例外及十五日期限"
+    },
+    {
+      "id": "rental-071",
+      "query": "房东通知卖房后我超过十五天没答复，还能主张先买的资格吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10726": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "同等条件优先购买、亲属等例外及十五日期限"
+    },
+    {
+      "id": "rental-072",
+      "query": "房主把我住的房子卖给自己的女儿，我也有优先买的权利吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10726": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "同等条件优先购买、亲属等例外及十五日期限"
+    },
+    {
+      "id": "rental-073",
+      "query": "我租的住房要拍卖，房东得提前几天告诉我？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10727": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "委托拍卖提前五日通知及不参加后果"
+    },
+    {
+      "id": "rental-074",
+      "query": "房主委托拍卖出租屋，我没去参加，还能说保留先买资格吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10727": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "委托拍卖提前五日通知及不参加后果"
+    },
+    {
+      "id": "rental-075",
+      "query": "租住的房子下周拍卖，房东只提前一天告知，通知时间够吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10727": 3
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "委托拍卖提前五日通知及不参加后果"
+    },
+    {
+      "id": "rental-076",
+      "query": "房东偷偷卖了房子害我没机会买，我能让买卖直接无效吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10728": 3,
+        "10726": 2
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "侵害优先购买权的赔偿及买卖效力"
+    },
+    {
+      "id": "rental-077",
+      "query": "租住的房子出售没通知我，我能向房主要求赔偿吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10728": 3,
+        "10726": 2
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "侵害优先购买权的赔偿及买卖效力"
+    },
+    {
+      "id": "rental-078",
+      "query": "房主妨碍我按相同条件买房，除了追究他的责任，买家合同还有效吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10728": 3,
+        "10726": 2
+      },
+      "family": "purchase",
+      "queryType": "natural",
+      "rationale": "侵害优先购买权的赔偿及买卖效力"
+    },
+    {
+      "id": "rental-079",
+      "query": "暴雨把租的屋子冲坏一半，不是我造成的，租金还得全额交吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10729": 3
+      },
+      "family": "damage",
+      "queryType": "natural",
+      "rationale": "非承租人原因毁损灭失，减免租及解除"
+    },
+    {
+      "id": "rental-080",
+      "query": "租来的地方因灾害全毁了，已经没法按原用途使用，我能解约吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10729": 3
+      },
+      "family": "damage",
+      "queryType": "natural",
+      "rationale": "非承租人原因毁损灭失，减免租及解除"
+    },
+    {
+      "id": "rental-081",
+      "query": "房子因意外部分损坏，住起来受影响，我能要求减租吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10729": 3
+      },
+      "family": "damage",
+      "queryType": "natural",
+      "rationale": "非承租人原因毁损灭失，减免租及解除"
+    },
+    {
+      "id": "rental-082",
+      "query": "租房一直没说住到哪天，现在能结束但要提前打招呼吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10730": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "不定期租赁解除及提前合理通知"
+    },
+    {
+      "id": "rental-083",
+      "query": "租多久根本没谈清，补充也确定不了，这算不算长期固定租期？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10730": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "不定期租赁解除及提前合理通知"
+    },
+    {
+      "id": "rental-084",
+      "query": "双方都没约定租期，房主想终止时可以完全不提前通知吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10730": 3
+      },
+      "family": "duration",
+      "queryType": "natural",
+      "rationale": "不定期租赁解除及提前合理通知"
+    },
+    {
+      "id": "rental-085",
+      "query": "看房时就知道存在危险，现在住进去害怕了还能退租吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10731": 3,
+        "20007": 2
+      },
+      "family": "safety",
+      "queryType": "natural",
+      "rationale": "安全健康危险下即便事先知情也可解除"
+    },
+    {
+      "id": "rental-086",
+      "query": "出租屋的状况已经威胁健康，房主说我签字时知道就不能退，对吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10731": 3,
+        "20007": 2
+      },
+      "family": "safety",
+      "queryType": "natural",
+      "rationale": "安全健康危险下即便事先知情也可解除"
+    },
+    {
+      "id": "rental-087",
+      "query": "屋里有严重安全隐患，我是否必须等租期结束才能离开？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10731": 3,
+        "20007": 2
+      },
+      "family": "safety",
+      "queryType": "natural",
+      "rationale": "安全健康危险下即便事先知情也可解除"
+    },
+    {
+      "id": "rental-088",
+      "query": "签租约的父亲去世了，一直一起住的家人还能接着住吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10732": 3
+      },
+      "family": "succession",
+      "queryType": "natural",
+      "rationale": "承租人死亡后的共同居住人或共同经营人续租"
+    },
+    {
+      "id": "rental-089",
+      "query": "共同经营租来的店铺，签约的伙伴去世了，另一人能按原租约继续吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10732": 3
+      },
+      "family": "succession",
+      "queryType": "natural",
+      "rationale": "承租人死亡后的共同居住人或共同经营人续租"
+    },
+    {
+      "id": "rental-090",
+      "query": "承租人在租期内去世，房主能直接赶走生前和他同住的人吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10732": 3
+      },
+      "family": "succession",
+      "queryType": "natural",
+      "rationale": "承租人死亡后的共同居住人或共同经营人续租"
+    },
+    {
+      "id": "rental-091",
+      "query": "退房必须把屋子恢复成全新样子吗，还是正常住过的状态就行？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10733": 3,
+        "10710": 2
+      },
+      "family": "return",
+      "queryType": "natural",
+      "rationale": "期满返还及正常使用后状态"
+    },
+    {
+      "id": "rental-092",
+      "query": "租期结束交房，法律对交还时屋子的状态有什么要求？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10733": 3,
+        "10710": 2
+      },
+      "family": "return",
+      "queryType": "natural",
+      "rationale": "期满返还及正常使用后状态"
+    },
+    {
+      "id": "rental-093",
+      "query": "房东要我交回毫无使用痕迹的房子，正常损耗也得抹掉吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10733": 3,
+        "10710": 2
+      },
+      "family": "return",
+      "queryType": "natural",
+      "rationale": "期满返还及正常使用后状态"
+    },
+    {
+      "id": "rental-094",
+      "query": "租期过了我还住着，房东也没反对，是不是又自动续了一整年？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10734": 3,
+        "10730": 2
+      },
+      "family": "renewal",
+      "queryType": "natural",
+      "rationale": "到期继续使用无异议转不定期及同等条件优先承租"
+    },
+    {
+      "id": "rental-095",
+      "query": "房子到期准备继续出租，同样条件下原租客能优先续吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10734": 3,
+        "10730": 2
+      },
+      "family": "renewal",
+      "queryType": "natural",
+      "rationale": "到期继续使用无异议转不定期及同等条件优先承租"
+    },
+    {
+      "id": "rental-096",
+      "query": "租约到期双方没重新签，我继续住他也没意见，现在是什么期限？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10734": 3,
+        "10730": 2
+      },
+      "family": "renewal",
+      "queryType": "natural",
+      "rationale": "到期继续使用无异议转不定期及同等条件优先承租"
+    },
+    {
+      "id": "rental-097",
+      "query": "房东没说明原因就把押金全扣了，谈不拢我该查哪些规定？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20010": 3,
+        "20035": 2
+      },
+      "family": "deposit",
+      "queryType": "natural",
+      "rationale": "押金扣减约定及争议解决"
+    },
+    {
+      "id": "rental-098",
+      "query": "退房后对方不肯退押金又拿不出理由，我有哪些处理途径？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20010": 3,
+        "20035": 2
+      },
+      "family": "deposit",
+      "queryType": "natural",
+      "rationale": "押金扣减约定及争议解决"
+    },
+    {
+      "id": "rental-099",
+      "query": "房东说押金想扣就扣，我们协商没结果，法律怎么管这个？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20010": 3,
+        "20035": 2
+      },
+      "family": "deposit",
+      "queryType": "natural",
+      "rationale": "押金扣减约定及争议解决"
+    },
+    {
+      "id": "rental-100",
+      "query": "房主留着备用钥匙，能不问我就开门进来吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20009": 3
+      },
+      "family": "entry",
+      "queryType": "natural",
+      "rationale": "出示出租权材料及禁止擅自进入"
+    },
+    {
+      "id": "rental-101",
+      "query": "租房前我想看产权证明，对方说没义务给我看，有依据吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20009": 3
+      },
+      "family": "entry",
+      "queryType": "natural",
+      "rationale": "出示出租权材料及禁止擅自进入"
+    },
+    {
+      "id": "rental-102",
+      "query": "自称房东的人拒绝提供有权出租的材料，我能要求他配合核实吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20009": 3
+      },
+      "family": "entry",
+      "queryType": "natural",
+      "rationale": "出示出租权材料及禁止擅自进入"
+    },
+    {
+      "id": "rental-103",
+      "query": "城里的阳台被单独隔出来当卧室出租，这种做法允许吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20007": 3,
+        "20039": 2
+      },
+      "family": "housing_standards",
+      "queryType": "natural",
+      "rationale": "非居住空间及群租标准和处罚"
+    },
+    {
+      "id": "rental-104",
+      "query": "地下储藏室拿来单独出租住人，被查到会有什么后果？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20007": 3,
+        "20039": 2
+      },
+      "family": "housing_standards",
+      "queryType": "natural",
+      "rationale": "非居住空间及群租标准和处罚"
+    },
+    {
+      "id": "rental-105",
+      "query": "房东把一个房间塞进很多人，人数和每人面积有没有限制？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20007": 3,
+        "20039": 2
+      },
+      "family": "housing_standards",
+      "queryType": "natural",
+      "rationale": "非居住空间及群租标准和处罚"
+    },
+    {
+      "id": "rental-106",
+      "query": "房东依法解约后让我当晚就走，不能给点收拾时间吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20012": 3
+      },
+      "family": "eviction",
+      "queryType": "natural",
+      "rationale": "解除通知、合理腾退时间及非法逼迁禁止"
+    },
+    {
+      "id": "rental-107",
+      "query": "房东想让我搬走，能靠威胁和动手赶人解决吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20012": 3
+      },
+      "family": "eviction",
+      "queryType": "natural",
+      "rationale": "解除通知、合理腾退时间及非法逼迁禁止"
+    },
+    {
+      "id": "rental-108",
+      "query": "租约确实被合法解除，房主还需要通知并留搬家时间吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20012": 3
+      },
+      "family": "eviction",
+      "queryType": "natural",
+      "rationale": "解除通知、合理腾退时间及非法逼迁禁止"
+    },
+    {
+      "id": "rental-109",
+      "query": "中介先报一个价，签完突然多要服务费，允许吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20026": 3
+      },
+      "family": "broker_fee",
+      "queryType": "natural",
+      "rationale": "经纪收费明码标价不得额外加收"
+    },
+    {
+      "id": "rental-110",
+      "query": "租房中介收一笔从没公示过的费用，我该查哪条？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20026": 3
+      },
+      "family": "broker_fee",
+      "queryType": "natural",
+      "rationale": "经纪收费明码标价不得额外加收"
+    },
+    {
+      "id": "rental-111",
+      "query": "中介收费表以外又冒出几项收费，可以临时加吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20026": 3
+      },
+      "family": "broker_fee",
+      "queryType": "natural",
+      "rationale": "经纪收费明码标价不得额外加收"
+    },
+    {
+      "id": "rental-112",
+      "query": "租房中介让我把押金先打给他们代收，这样合规吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20025": 3,
+        "20044": 2
+      },
+      "family": "broker_collection",
+      "queryType": "natural",
+      "rationale": "中介不得代收代付租金押金及处罚"
+    },
+    {
+      "id": "rental-113",
+      "query": "中介说每个月房租都由他代收再给房主，法律允许吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20025": 3,
+        "20044": 2
+      },
+      "family": "broker_collection",
+      "queryType": "natural",
+      "rationale": "中介不得代收代付租金押金及处罚"
+    },
+    {
+      "id": "rental-114",
+      "query": "房屋经纪公司替双方收付租金，被查出会怎么处理？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20025": 3,
+        "20044": 2
+      },
+      "family": "broker_collection",
+      "queryType": "natural",
+      "rationale": "中介不得代收代付租金押金及处罚"
+    },
+    {
+      "id": "rental-115",
+      "query": "长租公司广告照片很好看，实物完全不是那样，谁管这种误导？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "20016": 3,
+        "20042": 2
+      },
+      "family": "listing",
+      "queryType": "natural",
+      "rationale": "租赁企业房源真实准确及处罚"
+    },
+    {
+      "id": "rental-116",
+      "query": "出租企业线上写一个价格到店又换一套房源信息，合规吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "20016": 3,
+        "20042": 2
+      },
+      "family": "listing",
+      "queryType": "natural",
+      "rationale": "租赁企业房源真实准确及处罚"
+    },
+    {
+      "id": "rental-117",
+      "query": "租赁企业故意把房屋重要情况藏起来不说，能被处罚吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "20016": 3,
+        "20042": 2
+      },
+      "family": "listing",
+      "queryType": "natural",
+      "rationale": "租赁企业房源真实准确及处罚"
+    },
+    {
+      "id": "rental-118",
+      "query": "租房平台明知是假房源还一直挂着，平台该做些什么？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20036": 3
+      },
+      "family": "platform",
+      "queryType": "natural",
+      "rationale": "平台身份核验、违法信息处置及不得代收代付"
+    },
+    {
+      "id": "rental-119",
+      "query": "在住房信息网站发布房源，平台是不是要核验发布人的真实身份？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20036": 3
+      },
+      "family": "platform",
+      "queryType": "natural",
+      "rationale": "平台身份核验、违法信息处置及不得代收代付"
+    },
+    {
+      "id": "rental-120",
+      "query": "提供租房信息的网站能替房东收押金再转给他吗？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20036": 3
+      },
+      "family": "platform",
+      "queryType": "natural",
+      "rationale": "平台身份核验、违法信息处置及不得代收代付"
+    },
+    {
+      "id": "rental-121",
+      "query": "民法典第710条讲的是啥？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "dev",
+      "reviewed": false,
+      "relevance": {
+        "10710": 3
+      },
+      "family": "wear",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-122",
+      "query": "帮我找民法典第七百零五条。",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10705": 3
+      },
+      "family": "duration",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-123",
+      "query": "民法典第713条的原文给我看看。",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10713": 3
+      },
+      "family": "repair",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-124",
+      "query": "民法典七百二十五条说了什么？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "10725": 3
+      },
+      "family": "sale",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-125",
+      "query": "住房租赁条例第十条具体怎么写？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20010": 3
+      },
+      "family": "deposit",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-126",
+      "query": "查一下住房租赁条例第9条。",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20009": 3
+      },
+      "family": "entry",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-127",
+      "query": "住房租赁条例第十二条是什么内容？",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20012": 3
+      },
+      "family": "eviction",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    },
+    {
+      "id": "rental-128",
+      "query": "我想看住房租赁条例第36条全文。",
+      "region": "CN",
+      "asOf": "2026-11-01",
+      "split": "test",
+      "reviewed": false,
+      "relevance": {
+        "20036": 3
+      },
+      "family": "platform",
+      "queryType": "explicit_article",
+      "rationale": "显式指向指定法规条号，唯一直接证据为该条。"
+    }
+  ]
+}

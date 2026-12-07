@@ -33,6 +33,18 @@
                   <span class="label">设置</span>
                 </div>
               </router-link>
+              <router-link class="link" to="/home/legal">
+                <div class="menu-item">
+                  <el-icon class="icon"><DocumentChecked /></el-icon>
+                  <span class="label">法律</span>
+                </div>
+              </router-link>
+              <router-link v-if="mine.isAdmin" class="link" to="/home/rent-admin">
+                <div class="menu-item">
+                  <el-icon class="icon"><DataAnalysis /></el-icon>
+                  <span class="label">管理</span>
+                </div>
+              </router-link>
             </nav>
           </div>
           <div class="bottom">
@@ -67,7 +79,7 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { FullScreen } from '@element-plus/icons-vue';
+import { DataAnalysis, FullScreen, DocumentChecked } from '@element-plus/icons-vue';
 import HeadImage from '@/components/common/HeadImage.vue';
 import UserInfo from '@/components/common/UserInfo.vue';
 import FullImage from '@/components/common/FullImage.vue';
@@ -528,6 +540,10 @@ const handlePrivateMessage = async (m: ChatMessage) => {
   }
   // 消息插入
   if (m.type != null && (isNormal(m.type) || isTip(m.type) || isAction(m.type))) {
+    // 回执丢失时服务端会补推，已经入库的消息不再重复插入
+    if (m.id && !m.selfSend && (await getDB().findMessageById(m.id, convKey))) {
+      return;
+    }
     const friend = loadFriendInfo(friendId);
     await insertPrivateMessage(friend, m);
   }
@@ -699,6 +715,10 @@ const initRealtime = () => {
     if (cmd === 2) {
       handleForceLogout(data as ForceLogoutData);
     } else if (cmd === 3) {
+      // 收到即回执，不等处理完成：缓冲区里的消息也已经到达客户端
+      if (message?.id && message.recvId == mine.value.id) {
+        wsApi.ack(message.id);
+      }
       if (chatStore.loading) {
         // 如果正在拉取离线消息，先放进缓存区，等待消息拉取完成再处理，防止消息乱序
         privateMessagesBuffer.value.push(message);

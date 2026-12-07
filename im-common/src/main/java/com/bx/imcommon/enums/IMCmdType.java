@@ -28,7 +28,15 @@ public enum IMCmdType {
     /**
      * 系统消息
      */
-    SYSTEM_MESSAGE(5,"系统消息");
+    SYSTEM_MESSAGE(5,"系统消息"),
+    /**
+     * 服务端即将下线,通知客户端重连到其他节点
+     */
+    RECONNECT(6, "重连通知"),
+    /**
+     * 客户端上行：私聊消息送达回执
+     */
+    DELIVERY_ACK(7, "送达回执");
 
 
     private final Integer code;

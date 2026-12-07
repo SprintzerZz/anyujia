@@ -41,6 +41,36 @@
 								<custom-loading v-if="sending"></custom-loading>
 							</view>
 						</view>
+						<view class="message-house" v-else-if="message.type == $enums.MESSAGE_TYPE.HOUSE_CARD"
+							@click.stop="onOpenHouse()">
+							<image class="house-cover" :src="contentData.coverImage" mode="aspectFill" lazy-load="true"></image>
+							<view class="house-info">
+								<view class="house-title">{{ contentData.title }}</view>
+								<view class="house-desc">{{ contentData.layout }} · {{ contentData.area }}㎡</view>
+								<view class="house-desc">{{ contentData.district }} · {{ contentData.community }}</view>
+								<view class="house-price">{{ contentData.price }}元/月</view>
+							</view>
+						</view>
+						<view class="message-house message-appoint"
+							v-else-if="message.type == $enums.MESSAGE_TYPE.APPOINTMENT_CARD" @click.stop="onOpenAppointment()">
+							<image class="house-cover" :src="contentData.coverImage" mode="aspectFill" lazy-load="true"></image>
+							<view class="house-info">
+								<view class="appoint-head">看房预约 · <text :class="'appoint-status-' + contentData.status">{{ contentData.statusText }}</text></view>
+								<view class="house-title">{{ contentData.title }}</view>
+								<view class="house-desc">时间：{{ appointTimeText }}</view>
+								<view v-if="contentData.reason" class="house-desc">{{ contentData.reason }}</view>
+							</view>
+						</view>
+						<view class="message-house message-appoint"
+							v-else-if="message.type == $enums.MESSAGE_TYPE.CONTRACT_CARD" @click.stop="onOpenContract()">
+							<image class="house-cover" :src="contentData.coverImage" mode="aspectFill" lazy-load="true"></image>
+							<view class="house-info">
+								<view class="appoint-head">租赁合同 · <text :class="'appoint-status-' + contentData.status">{{ contentData.statusText }}</text></view>
+								<view class="house-title">{{ contentData.title }}</view>
+								<view class="house-desc">{{ contentData.rentPrice }}元/月 · {{ contentData.startDate }}起</view>
+								<view v-if="contentData.reason" class="house-desc">{{ contentData.reason }}</view>
+							</view>
+						</view>
 						<view v-else-if="message.type == $enums.MESSAGE_TYPE.AUDIO">
 							<view class="message-audio message-text" @click="onPlayAudio()">
 								<text class="iconfont icon-voice-play"></text>
@@ -74,6 +104,9 @@
 </template>
 
 <script>
+import { userStore } from '@/store/stores.js'
+import { formatDateTime } from '@/common/house.js'
+
 export default {
 	name: "chat-message-item",
 	props: {
@@ -152,6 +185,22 @@ export default {
 				urls: [imageUrl]
 			})
 		},
+		onOpenHouse() {
+			uni.navigateTo({
+				url: '/pages/house/house-detail?id=' + this.contentData.houseId
+			})
+		},
+		onOpenAppointment() {
+			const isTenant = this.contentData.tenantId == userStore.userInfo.id;
+			uni.navigateTo({
+				url: '/pages/house/appointment' + (isTenant ? '' : '?role=landlord')
+			})
+		},
+		onOpenContract() {
+			uni.navigateTo({
+				url: '/pages/house/contract-detail?id=' + this.contentData.contractId
+			})
+		},
 		onLongPressMessage(e) {
 			this.$emit("long-press-menu", e, this.message, this.menuItems)
 		},
@@ -175,6 +224,9 @@ export default {
 		},
 		contentData() {
 			return JSON.parse(this.message.content)
+		},
+		appointTimeText() {
+			return formatDateTime(this.contentData.appointTime);
 		},
 		fileSize() {
 			let size = this.contentData.size;
@@ -427,6 +479,75 @@ export default {
 							.file-icon {
 								font-size: 80rpx;
 								color: #d42e07;
+							}
+						}
+					}
+
+					.message-house {
+						display: flex;
+						width: 480rpx;
+						padding: 20rpx;
+						background: white;
+						border-radius: 20rpx;
+						box-shadow: $im-box-shadow;
+						text-align: left;
+						cursor: pointer;
+
+						.house-cover {
+							width: 160rpx;
+							height: 160rpx;
+							border-radius: 12rpx;
+							flex-shrink: 0;
+							background: $im-bg;
+						}
+
+						.house-info {
+							flex: 1;
+							overflow: hidden;
+							padding-left: 20rpx;
+
+							.house-title {
+								font-size: $im-font-size-small;
+								font-weight: 600;
+								color: $im-text-color;
+								white-space: nowrap;
+								overflow: hidden;
+								text-overflow: ellipsis;
+							}
+
+							.house-desc {
+								margin-top: 6rpx;
+								font-size: $im-font-size-smaller-extra;
+								color: $im-text-color-light;
+								white-space: nowrap;
+								overflow: hidden;
+								text-overflow: ellipsis;
+							}
+
+							.house-price {
+								margin-top: 8rpx;
+								font-size: $im-font-size;
+								font-weight: 600;
+								color: $im-color-danger;
+							}
+
+							.appoint-head {
+								margin-bottom: 6rpx;
+								font-size: $im-font-size-smaller;
+								color: $im-text-color-light;
+
+								.appoint-status-0 {
+									color: $im-color-warning;
+								}
+
+								.appoint-status-1 {
+									color: $im-color-success;
+								}
+
+								.appoint-status-2,
+								.appoint-status-3 {
+									color: $im-color-danger;
+								}
 							}
 						}
 					}

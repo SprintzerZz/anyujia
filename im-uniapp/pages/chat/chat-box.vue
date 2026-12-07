@@ -85,6 +85,10 @@
 							<view class="tool-icon iconfont icon-receipt" :class="isReceipt ? 'active' : ''"></view>
 							<view class="tool-name">回执消息</view>
 						</view>
+						<view v-if="isPrivate" class="chat-tools-item" @click="onLegalAgent()">
+							<view class="tool-icon iconfont icon-warning-circle-empty"></view>
+							<view class="tool-name">法律助手</view>
+						</view>
 						<!-- #ifndef MP-WEIXIN -->
 						<!-- 音视频不支持小程序 -->
 						<view v-if="isPrivate" class="chat-tools-item" @click="onPriviteVideo()">
@@ -212,6 +216,12 @@ export default {
 			const friendInfo = encodeURIComponent(JSON.stringify(this.friend));
 			uni.navigateTo({
 				url: `/pages/chat/chat-private-video?mode=video&friend=${friendInfo}&isHost=true`
+			})
+		},
+		onLegalAgent() {
+			const name = encodeURIComponent(this.conversation.showName || '');
+			uni.navigateTo({
+				url: `/pages/house/legal-agent?peerId=${this.conversation.targetId}&peerName=${name}`
 			})
 		},
 		onPriviteVoice() {

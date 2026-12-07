@@ -33,12 +33,12 @@ public class UserEventListener implements EventListener {
                 // 向好友推送在线状态
                 IMUserInfo userInfo = event.getUserInfo();
                 friendService.sendOnlineStatus(userInfo.getId(), userInfo.getTerminal());
-                log.info("用户上线,id:{},终端：{}", userInfo.getId(), userInfo.getTerminal());
+                log.debug("用户上线,id:{},终端：{}", userInfo.getId(), userInfo.getTerminal());
             } else if (event.getEventType().equals(IMEventType.OFFLINE.code())) {
                 // 向好友推送在线状态
                 IMUserInfo userInfo = event.getUserInfo();
                 friendService.sendOnlineStatus(userInfo.getId(), userInfo.getTerminal());
-                log.info("用户下线,id:{},终端：{}", userInfo.getId(), userInfo.getTerminal());
+                log.debug("用户下线,id:{},终端：{}", userInfo.getId(), userInfo.getTerminal());
             }
         }
     }

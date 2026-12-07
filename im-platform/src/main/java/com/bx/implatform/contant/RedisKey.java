@@ -2,6 +2,20 @@ package com.bx.implatform.contant;
 
 public final class RedisKey {
 
+    /** 等待批量写入的私聊消息内容及顺序索引。 */
+    public static final String IM_PRIVATE_MESSAGE_PENDING = "im:message:private:pending";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_IDS = "im:message:private:pending:ids";
+    public static final String IM_LOCK_PRIVATE_MESSAGE_BATCH = "im:lock:message:private:batch";
+    public static final String IM_PRIVATE_MESSAGE_ID_COUNTER = "im:message:private:id:counter";
+    public static final String IM_LOCK_PRIVATE_MESSAGE_ID_INIT = "im:lock:message:private:id:init";
+
+    /** 等待批量写入的群聊消息内容及顺序索引。 */
+    public static final String IM_GROUP_MESSAGE_PENDING = "im:message:group:pending";
+    public static final String IM_GROUP_MESSAGE_PENDING_IDS = "im:message:group:pending:ids";
+    public static final String IM_LOCK_GROUP_MESSAGE_BATCH = "im:lock:message:group:batch";
+    public static final String IM_GROUP_MESSAGE_ID_COUNTER = "im:message:group:id:counter";
+    public static final String IM_LOCK_GROUP_MESSAGE_ID_INIT = "im:lock:message:group:id:init";
+
     /**
      *  用户状态 无值:空闲  1:正在忙
      */
@@ -36,6 +50,11 @@ public final class RedisKey {
      * 群聊离线消息时间窗口对应的 id 下界（窗口外最后一条消息 id）
      */
     public static final String IM_GROUP_OFFLINE_TIME_MIN_ID = "im:message:group:offline:time_bound_id";
+
+    /**
+     * 私聊离线消息时间窗口对应的 id 下界（窗口外最后一条消息 id）
+     */
+    public static final String IM_PRIVATE_OFFLINE_TIME_MIN_ID = "im:message:private:offline:time_bound_id";
 
     /**
      * 群聊会话消息最大id
@@ -124,14 +143,69 @@ public final class RedisKey {
     public static final String IM_LOCK_FILE_TASK =  "im:lock:task:file";
 
     /**
+     * 分布式锁-消息冷热归档
+     */
+    public static final String IM_LOCK_MESSAGE_ARCHIVE_TASK = "im:lock:task:message_archive";
+
+    /**
      * 群成员最大版本号
      */
     public static final String IM_GROUP_MEMBER_MAX_VERSION = "im:group:member:max_version";
 
 
     /**
+     * 等待客户端送达回执的私聊消息（zset: member=msgId:userId:terminal:attempt, score=超时时间戳）
+     */
+    public static final String IM_DELIVERY_ACK_WAIT = "im:message:private:ack:wait";
+
+    /**
+     * 私聊消息按终端的补推次数
+     */
+    public static final String IM_DELIVERY_ACK_RETRY = "im:message:private:ack:retry";
+
+    /**
+     * 离线推送幂等标记
+     */
+    public static final String IM_PUSH_DEDUP = "im:push:dedup";
+
+    /**
+     * 离线推送频控（同一用户同一会话）
+     */
+    public static final String IM_PUSH_THROTTLE = "im:push:throttle";
+
+    /**
+     * 缓存用户黑名单（set，含占位成员 -1 表示已加载）
+     */
+    public static final String IM_CACHE_BLACKLIST = "im:cache:blacklist";
+
+    /**
+     * 滑动窗口限流
+     */
+    public static final String IM_RATE_LIMIT = "im:rate:limit";
+
+    /**
      * 好友信息最大版本号
      */
     public static final String IM_FRIEND_MAX_VERSION = "im:friend:max_version";
+
+    /**
+     * 私聊已读待异步刷库脏集合（hash: field=sendId:recvId, value=minOldId:maxNewId）
+     */
+    public static final String IM_PRIVATE_READED_DIRTY = "im:readed:private:dirty";
+
+    /**
+     * 群聊已读待异步落库脏集合（set: member=groupId:userId）
+     */
+    public static final String IM_GROUP_READED_DIRTY = "im:readed:group:dirty";
+
+    /**
+     * 群聊已读位置已从数据库加载标记（避免空群穿透查库）
+     */
+    public static final String IM_GROUP_READED_LOADED = "im:readed:group:loaded";
+
+    /**
+     * 群聊回执待合并推送队列（hash: field=groupId, value=minOldId:maxNewId）
+     */
+    public static final String IM_GROUP_RECEIPT_PENDING = "im:readed:group:receipt:pending";
 
 }

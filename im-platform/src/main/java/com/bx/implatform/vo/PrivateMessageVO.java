@@ -39,6 +39,9 @@ public class PrivateMessageVO {
     @JsonSerialize(using = DateToLongSerializer.class)
     private Date sendTime;
 
+    @Schema(description = "关联房源id")
+    private Long refHouseId;
+
     @Schema(description = " 是否删除")
     private Boolean deleted;
 }

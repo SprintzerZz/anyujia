@@ -1,0 +1,47 @@
+# 基于 ingress-nginx。ingress-nginx 直接转发到 Pod,Endpoints 变化时无需 reload,
+# Pod 进入 Terminating 后新的 WebSocket 握手不会再分到它
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: im-ws
+  annotations:
+    # WebSocket 长连接:读写超时要大于客户端心跳间隔(20s),这里放宽到 1 小时
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "3"
+    # 握手阶段连到正在下线、已关闭监听的节点时,换一个节点重试
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ws.example.com
+      http:
+        paths:
+          - path: /im
+            pathType: Prefix
+            backend:
+              service:
+                name: im-server
+                port:
+                  name: ws
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: im-api
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: im-platform
+                port:
+                  name: http

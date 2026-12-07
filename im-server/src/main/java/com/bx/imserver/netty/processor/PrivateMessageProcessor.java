@@ -9,7 +9,7 @@ import com.bx.imcommon.model.IMBatchSendResult;
 import com.bx.imcommon.model.IMRecvInfo;
 import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.model.IMUserInfo;
-import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imcommon.util.ThreadPoolExecutorFactory;
 import com.bx.imserver.netty.UserChannelCtxMap;
 import io.netty.channel.ChannelHandlerContext;
@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class PrivateMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> {
 
-    private final RedisMQTemplate redisMQTemplate;
+    private final MQPublisher mqPublisher;
     private final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
     @Override
@@ -40,8 +40,7 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<IMRecvInfo
         List<IMUserInfo> errorReceivers = new ArrayList<>();
         List<PushTask> pushTasks = new ArrayList<>(recvInfo.getReceivers().size());
         for (IMUserInfo receiver : recvInfo.getReceivers()) {
-            log.info("接收到私聊消息，发送者:{},接收者:{}，内容:{}", sender.getId(), receiver.getId(),
-                recvInfo.getData());
+            log.debug("接收到私聊消息，发送者:{},接收者:{}", sender.getId(), receiver.getId());
             try {
                 ChannelHandlerContext channelCtx =
                     UserChannelCtxMap.getChannelCtx(receiver.getId(), receiver.getTerminal());
@@ -52,8 +51,7 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<IMRecvInfo
                     pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(sendInfo)));
                 } else {
                     noChannelReceivers.add(receiver);
-                    log.error("未找到channel，发送者:{},接收者:{}，内容:{}", sender.getId(), receiver.getId(),
-                        recvInfo.getData());
+                    log.debug("未找到channel，发送者:{},接收者:{}", sender.getId(), receiver.getId());
                 }
             } catch (Exception e) {
                 errorReceivers.add(receiver);
@@ -74,8 +72,10 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<IMRecvInfo
         List<IMUserInfo> asyncErrorReceivers = Collections.synchronizedList(new ArrayList<>());
         AtomicInteger pendingPush = new AtomicInteger(pushTasks.size());
         AtomicBoolean loopFinished = new AtomicBoolean(false);
+        // 最后一个 listener 与循环结束后的检查可能同时看到 pending==0，用 CAS 保证结果只回推一次
+        AtomicBoolean completed = new AtomicBoolean(false);
         Runnable tryComplete = () -> {
-            if (loopFinished.get() && pendingPush.get() == 0) {
+            if (loopFinished.get() && pendingPush.get() == 0 && completed.compareAndSet(false, true)) {
                 sendResult(recvInfo, successReceivers, IMSendCode.SUCCESS);
                 sendResult(recvInfo, asyncErrorReceivers, IMSendCode.UNKONW_ERROR);
             }
@@ -107,7 +107,7 @@ public class PrivateMessageProcessor extends AbstractMessageProcessor<IMRecvInfo
                 result.setCode(sendCode.code());
                 result.setData(recvInfo.getData());
                 String key = StrUtil.join(":", IMRedisKey.IM_RESULT_PRIVATE_QUEUE, recvInfo.getServiceName());
-                redisMQTemplate.opsForList().rightPush(key, result);
+                mqPublisher.sendAsync(key, result);
             });
         }
     }

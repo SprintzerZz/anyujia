@@ -1,0 +1,102 @@
+# im-platform: HTTP 业务服务
+# 下线:preStop sleep 10s 等摘流量同步 -> SIGTERM -> Tomcat 停止接收新请求,等待处理中的请求(最多 20s)
+#       -> 停止 Kafka 消费者 -> 投递线程发完剩余消息 -> 进程退出
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: im-platform
+  labels:
+    app: im-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: im-platform
+  template:
+    metadata:
+      labels:
+        app: im-platform
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: im-platform
+          image: box-im/im-platform:latest
+          ports:
+            - name: http
+              containerPort: 8888
+            - name: management
+              containerPort: 8889
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://mysql:3306/im_platform?useSSL=false&useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: mysql-password
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: redis-password
+            - name: JWT_ACCESSTOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: jwt-access-secret
+            - name: JWT_REFRESHTOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: jwt-refresh-secret
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: im-platform
+spec:
+  selector:
+    app: im-platform
+  ports:
+    - name: http
+      port: 8888
+      targetPort: http

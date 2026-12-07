@@ -84,4 +84,14 @@ public class User {
      */
     private Integer type;
 
+    /**
+     * 是否认证房东
+     */
+    private Boolean isLandlord;
+
+    /**
+     * 是否管理员
+     */
+    private Boolean isAdmin;
+
 }

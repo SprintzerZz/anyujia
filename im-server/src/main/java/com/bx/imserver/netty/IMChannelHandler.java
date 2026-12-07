@@ -8,10 +8,12 @@ import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.model.IMUserEvent;
 import com.bx.imcommon.model.IMUserInfo;
 import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.processor.AbstractMessageProcessor;
 import com.bx.imserver.netty.processor.ProcessorFactory;
 import com.bx.imserver.util.SpringContextHolder;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.timeout.IdleState;
@@ -25,7 +27,11 @@ import java.util.Objects;
  * WebSocket 长连接下 文本帧的处理器 实现浏览器发送文本回写 浏览器连接状态监控
  */
 @Slf4j
+@ChannelHandler.Sharable
 public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
+
+    private static final AttributeKey<Long> USER_ID_ATTR = AttributeKey.valueOf(ChannelAttrKey.USER_ID);
+    private static final AttributeKey<Integer> TERMINAL_ATTR = AttributeKey.valueOf(ChannelAttrKey.TERMINAL_TYPE);
 
     /**
      * 读取到消息后进行处理
@@ -37,6 +43,11 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
     protected void channelRead0(ChannelHandlerContext ctx, IMSendInfo sendInfo) {
         // 创建处理器进行处理
         AbstractMessageProcessor processor = ProcessorFactory.createProcessor(IMCmdType.fromCode(sendInfo.getCmd()));
+        if (processor == null) {
+            // 旧服务端收到新指令或客户端发了未知指令，忽略即可，不能让连接因 NPE 进入异常状态
+            log.warn("未知指令,cmd:{},{}", sendInfo.getCmd(), ctx.channel().id().asShortText());
+            return;
+        }
         processor.process(ctx, processor.transForm(sendInfo.getData()));
     }
 
@@ -60,15 +71,14 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
      */
     @Override
     public void handlerAdded(ChannelHandlerContext ctx) {
-        log.info(ctx.channel().id().asLongText() + "连接");
+        IMChannelGroup.add(ctx.channel());
+        log.debug("{}连接", ctx.channel().id().asLongText());
     }
 
     @Override
     public void handlerRemoved(ChannelHandlerContext ctx) {
-        AttributeKey<Long> userIdAttr = AttributeKey.valueOf(ChannelAttrKey.USER_ID);
-        Long userId = ctx.channel().attr(userIdAttr).get();
-        AttributeKey<Integer> terminalAttr = AttributeKey.valueOf(ChannelAttrKey.TERMINAL_TYPE);
-        Integer terminal = ctx.channel().attr(terminalAttr).get();
+        Long userId = ctx.channel().attr(USER_ID_ATTR).get();
+        Integer terminal = ctx.channel().attr(TERMINAL_ATTR).get();
         if (Objects.isNull(userId) || Objects.isNull(terminal)) {
             return;
         }
@@ -77,7 +87,9 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
         RedisMQTemplate redisTemplate = SpringContextHolder.getBean(RedisMQTemplate.class);
         Object serverId = redisTemplate.opsForValue().get(key);
         // 判断一下，避免异地登录导致的误删
-        Boolean isSameServer = IMServerGroup.serverId.equals(Long.parseLong(StrUtil.toString(serverId)));
+        // 路由已过期时 serverId 为 null,不能交给 parseLong
+        boolean isSameServer = !Objects.isNull(serverId)
+            && IMServerGroup.serverId.equals(Long.parseLong(StrUtil.toString(serverId)));
         if (isSameServer && !Objects.isNull(context) && ctx.channel().id().equals(context.channel().id())) {
             // 移除channel
             UserChannelCtxMap.removeChannelCtx(userId, terminal);
@@ -88,7 +100,7 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
             event.setEventType(IMEventType.OFFLINE.code());
             event.setUserInfo(new IMUserInfo(userId, terminal));
             key = IMRedisKey.IM_USER_EVENT_QUEUE;
-            redisTemplate.opsForList().rightPush(key, event);
+            SpringContextHolder.getBean(MQPublisher.class).sendAsync(key, userId.toString(), event);
             log.info("断开连接,userId:{},终端类型:{},{}", userId, terminal, ctx.channel().id().asLongText());
         }
     }
@@ -99,10 +111,8 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
             IdleState state = ((IdleStateEvent)evt).state();
             if (state == IdleState.READER_IDLE) {
                 // 在规定时间内没有收到客户端的上行数据, 主动断开连接
-                AttributeKey<Long> attr = AttributeKey.valueOf("USER_ID");
-                Long userId = ctx.channel().attr(attr).get();
-                AttributeKey<Integer> terminalAttr = AttributeKey.valueOf(ChannelAttrKey.TERMINAL_TYPE);
-                Integer terminal = ctx.channel().attr(terminalAttr).get();
+                Long userId = ctx.channel().attr(USER_ID_ATTR).get();
+                Integer terminal = ctx.channel().attr(TERMINAL_ATTR).get();
                 log.info("心跳超时，即将断开连接,用户id:{},终端类型:{} ", userId, terminal);
                 ctx.channel().close();
             }

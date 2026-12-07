@@ -43,12 +43,19 @@ create table `im_private_message`
     `conv_key`  varchar(64) not null comment '会话key，格式:userId1_userId2',
     `content`   text character set utf8mb4 comment '发送内容',
     `type`      tinyint     not null comment '消息类型 0:文字 1:图片 2:文件 3:语音 4:视频 21:提示',
-    `status`    tinyint     not null comment '状态 0:未读 1:已发送 2:撤回 3:已读',
-    `send_time` datetime(3) default current_timestamp(3) comment '发送时间',
-    key         `idx_conv_key_seq_no`(`conv_key`,`seq_no`),
-    key         `idx_send_recv_id` (`send_id`, `recv_id`,`id`),
-    key         `idx_recv_id` (`recv_id`)
+    `status`       tinyint     not null comment '状态 0:未读 1:已发送 2:撤回 3:已读',
+    `send_time`    datetime(3) default current_timestamp(3) comment '发送时间',
+    `ref_house_id` bigint      default null comment '关联房源id(可选,用于同一房东多套房聊天上下文隔离)',
+    key            `idx_conv_key_seq_no`(`conv_key`,`seq_no`),
+    key            `idx_conv_ref_house`(`conv_key`,`ref_house_id`,`seq_no`),
+    key            `idx_send_recv_id` (`send_id`, `recv_id`,`id`),
+    key         `idx_recv_id_id` (`recv_id`, `id`),
+    key         `idx_send_id_id` (`send_id`, `id`),
+    key         `idx_send_time` (`send_time`)
 ) engine = innodb charset = utf8mb4 comment '私聊消息';
+
+-- 超过保留期的私聊消息归档表(结构与主表一致)
+create table `im_private_message_archive` like `im_private_message`;
 
 create table `im_group`
 (
@@ -79,7 +86,7 @@ create table `im_group_member`
     `quit_time`         datetime     default null comment '退出时间',
     `created_time`      datetime     default current_timestamp comment '创建时间',
     `version`           bigint       default 0 comment '版本号',
-    key                 `idx_group_id` (`group_id`),
+    key                 `idx_group_user_id` (`group_id`, `user_id`),
     key                 `idx_user_id` (`user_id`)
 ) engine = innodb charset = utf8mb4 comment '群成员';
 
@@ -101,6 +108,9 @@ create table `im_group_message`
     key              `idx_group_id_seq_no` (`group_id`,`seq_no`),
     key              `idx_send_time` (`send_time`)
 ) engine = innodb charset = utf8mb4 comment '群消息';
+
+-- 超过保留期的群聊消息归档表(结构与主表一致)
+create table `im_group_message_archive` like `im_group_message`;
 
 create table `im_sensitive_word`
 (
@@ -137,3 +147,33 @@ create table `im_message_deletion`
     `delete_time` datetime default current_timestamp comment '消息删除时间',
     key           `idx_user_id` (`user_id`)
 ) engine = innodb charset = utf8mb4 comment '消息删除记录';
+
+create table `im_user_blacklist`
+(
+    `id`            bigint not null auto_increment primary key comment 'id',
+    `user_id`       bigint not null comment '用户id',
+    `black_user_id` bigint not null comment '被拉黑的用户id',
+    `created_time`  datetime default current_timestamp comment '拉黑时间',
+    unique key `uk_user_black` (`user_id`, `black_user_id`)
+) engine = innodb charset = utf8mb4 comment '用户黑名单';
+
+create table `im_user_push_device`
+(
+    `id`          bigint      not null auto_increment primary key comment 'id',
+    `user_id`     bigint      not null comment '用户id',
+    `cid`         varchar(64) not null comment 'uni-push 客户端标识',
+    `platform`    varchar(16) comment '设备平台 android/ios/harmony',
+    `update_time` datetime default current_timestamp comment '最后绑定时间',
+    unique key `uk_cid` (`cid`),
+    key `idx_user_id` (`user_id`)
+) engine = innodb charset = utf8mb4 comment '用户推送设备';
+
+create table `im_group_read_position`
+(
+    `group_id`      bigint   not null comment '群id',
+    `user_id`       bigint   not null comment '用户id',
+    `max_readed_id` bigint   not null default 0 comment '已读最大群消息id',
+    `update_time`   datetime not null default current_timestamp on update current_timestamp comment '更新时间',
+    primary key (`group_id`, `user_id`),
+    key `idx_user_id` (`user_id`)
+) engine = innodb charset = utf8mb4 comment '群聊已读游标';

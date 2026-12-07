@@ -1,5 +1,7 @@
 package com.bx.implatform.controller;
 
+import com.bx.implatform.util.RateLimiter;
+
 import com.bx.implatform.annotation.RepeatSubmit;
 import com.bx.implatform.dto.FriendDndDTO;
 import com.bx.implatform.dto.FriendTopDTO;
@@ -25,6 +27,7 @@ import java.util.List;
 public class FriendController {
 
     private final FriendService friendService;
+    private final RateLimiter rateLimiter;
 
     @GetMapping("/list")
     @Operation(summary = "好友列表", description = "获取好友列表")
@@ -44,7 +47,9 @@ public class FriendController {
     @PostMapping("/add")
     @Operation(summary = "添加好友", description = "双方建立好友关系")
     public Result addFriend(@NotNull(message = "好友id不可为空") @RequestParam Long friendId) {
-        friendService.addFriend(SessionContext.getSession().getUserId(),friendId);
+        Long userId = SessionContext.getSession().getUserId();
+        rateLimiter.checkFriendAdd(userId);
+        friendService.addFriend(userId, friendId);
         return ResultUtils.success();
     }
 

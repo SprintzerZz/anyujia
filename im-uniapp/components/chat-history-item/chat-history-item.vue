@@ -22,6 +22,15 @@
 					<view v-else-if="message.type == $enums.MESSAGE_TYPE.FILE" class="chat-text">
 						[文件] {{data.name}}
 					</view>
+					<view v-else-if="message.type == $enums.MESSAGE_TYPE.HOUSE_CARD" class="chat-text">
+						[房源] {{data.title}}
+					</view>
+					<view v-else-if="message.type == $enums.MESSAGE_TYPE.APPOINTMENT_CARD" class="chat-text">
+						[看房预约] {{data.statusText}} {{data.title}}
+					</view>
+					<view v-else-if="message.type == $enums.MESSAGE_TYPE.CONTRACT_CARD" class="chat-text">
+						[租赁合同] {{data.statusText}} {{data.title}}
+					</view>
 					<view v-else-if="message.type == $enums.MESSAGE_TYPE.ACT_RT_VOICE" class="chat-text">
 						[语音通话]
 					</view>

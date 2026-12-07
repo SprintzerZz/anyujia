@@ -48,4 +48,10 @@ public class UserVO {
 
     @Schema(description = "被封禁原因")
     private String reason;
+
+    @Schema(description = "是否认证房东")
+    private Boolean isLandlord;
+
+    @Schema(description = "是否管理员")
+    private Boolean isAdmin;
 }

@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
  * 30-39: UI交互类消息: 显示加载状态等
  * 40-49: 操作交互类消息: 语音通话、视频通话消息等
  * 50-60: 后台操作类消息: 用户封禁、群组封禁等
+ * 70-79: 系统通知类消息: 站内通知
  * 80-89: 好友变化消息
  * 90-99: 群聊变化消息
  * 100-199: 单人语音通话rtc信令
@@ -24,6 +25,9 @@ public enum MessageType {
     FILE(2, "文件消息"),
     AUDIO(3, "语音消息"),
     VIDEO(4, "视频消息"),
+    HOUSE_CARD(5, "房源卡片"),
+    APPOINTMENT_CARD(6, "预约看房卡片"),
+    CONTRACT_CARD(7, "电子合同卡片"),
     RECALL(10, "撤回"),
     READED(11, "已读"),
     RECEIPT(12, "消息已读回执"),
@@ -34,6 +38,7 @@ public enum MessageType {
     ACT_RT_VIDEO(41,"视频通话"),
     GROUP_BANNED(51,"群聊封禁"),
     GROUP_UNBAN(52,"群聊解封"),
+    SYSTEM_NOTIFY(70, "站内通知"),
     FRIEND_NEW(80, "新增好友"),
     FRIEND_DEL(81, "删除好友"),
     FRIEND_ONLINE(82, "好友在线状态变化"),

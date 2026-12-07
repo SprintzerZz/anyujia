@@ -1,5 +1,6 @@
 <script>
-import { chatStore, friendStore, groupStore, configStore, userStore } from '@/store/stores.js'
+import { chatStore, friendStore, groupStore, configStore, userStore, rentStore } from '@/store/stores.js'
+import { SYSTEM_NOTIFY_MSG_TYPE } from '@/common/house.js'
 import http from './common/request';
 import * as msgType from './common/messageType';
 import * as enums from './common/enums';
@@ -16,6 +17,8 @@ export default {
 			reconnecting: false, // 正在重连标志
 			privateMessagesBuffer: [],
 			groupMessagesBuffer: [],
+			pushClientId: "", // uni-push 设备标识
+			pendingPushPayload: null, // 点击通知启动时数据尚未加载完，暂存待跳转的会话
 		}
 	},
 	methods: {
@@ -26,6 +29,8 @@ export default {
 			this.loadStore().then(() => {
 				// 初始化websocket
 				this.initWebSocket();
+				// 上报推送设备
+				this.bindPushDevice();
 			}).catch(e => {
 				console.log(e);
 				this.exit();
@@ -47,6 +52,10 @@ export default {
 				if (cmd == 2) {
 					this.handleForceLogout(msgInfo);
 				} else if (cmd == 3) {
+					// 收到即回执，不等处理完成：缓冲区里的消息也已经到达客户端
+					if (msgInfo && msgInfo.id && msgInfo.recvId == userStore.userInfo.id) {
+						wsApi.ack(msgInfo.id);
+					}
 					if (chatStore.loading) {
 						// 如果正在拉取离线消息，先存入缓存区，等待消息拉取完成再处理，防止消息乱序
 						this.privateMessagesBuffer.push(msgInfo);
@@ -57,7 +66,7 @@ export default {
 				} else if (cmd == 4) {
 					if (chatStore.loading) {
 						// 如果正在拉取离线消息，先存入缓存区，等待消息拉取完成再处理，防止消息乱序
-						this.privateMessagesBuffer.push(msgInfo);
+						this.groupMessagesBuffer.push(msgInfo);
 					} else {
 						// 插入群聊消息
 						this.handleGroupMessage(msgInfo);
@@ -82,6 +91,8 @@ export default {
 			promises.push(groupStore.loadGroup());
 			promises.push(chatStore.loadConversations());
 			promises.push(configStore.loadConfig());
+			// 通知角标加载失败不影响登录
+			rentStore.loadUnreadNotifyCount().catch((e) => console.log(e));
 			return Promise.all(promises);
 		},
 		unloadStore() {
@@ -90,6 +101,7 @@ export default {
 			chatStore.clear();
 			configStore.clear();
 			userStore.clear();
+			rentStore.clear();
 		},
 		pullOfflineMessage() {
 			let t1 = new Date().getTime();
@@ -116,6 +128,12 @@ export default {
 				this.groupMessagesBuffer = [];
 				// 关闭加载离线标记
 				chatStore.setLoading(false);
+				// 处理启动前点击的推送通知
+				if (this.pendingPushPayload) {
+					const payload = this.pendingPushPayload;
+					this.pendingPushPayload = null;
+					this.openChatFromPush(payload);
+				}
 				// 打印耗时
 				let t3 = new Date().getTime();
 				let size = messages[0].length + messages[1].length;
@@ -394,6 +412,10 @@ export default {
 			}
 			// 消息插入
 			if (this.$msgType.isNormal(m.type) || this.$msgType.isTip(m.type) || this.$msgType.isAction(m.type)) {
+				// 回执丢失时服务端会补推，已经入库的消息不再重复插入
+				if (m.id && !m.selfSend && await this.$db.findMessageById(convKey, m.id)) {
+					return;
+				}
 				const friend = this.loadFriendInfo(friendId);
 				await this.insertPrivateMessage(friend, m);
 			}
@@ -523,7 +545,19 @@ export default {
 			this.exit();
 		},
 		handleSystemMessage(msg) {
-			// 系统消息
+			if (msg.type == SYSTEM_NOTIFY_MSG_TYPE) {
+				let notify = {};
+				try {
+					notify = JSON.parse(msg.content);
+				} catch (e) {
+					console.log("通知解析失败", e);
+				}
+				rentStore.setUnreadNotifyCount(rentStore.unreadNotifyCount + 1);
+				uni.showToast({
+					title: notify.title || '您有一条新通知',
+					icon: 'none'
+				});
+			}
 		},
 		loadFriendInfo(id, callback) {
 			let friend = friendStore.findFriend(id);
@@ -552,10 +586,104 @@ export default {
 			}
 			return group;
 		},
+		bindPushDevice() {
+			// #ifdef APP-PLUS
+			uni.getPushClientId({
+				success: (res) => {
+					this.pushClientId = res.cid;
+					this.$http({
+						url: "/push/device/bind",
+						method: "POST",
+						data: {
+							cid: res.cid,
+							platform: uni.getSystemInfoSync().platform
+						}
+					}).catch((e) => console.log("绑定推送设备失败", e));
+				},
+				fail: (e) => console.log("获取推送标识失败", e)
+			});
+			// #endif
+		},
+		unbindPushDevice() {
+			const loginInfo = uni.getStorageSync("loginInfo");
+			if (!this.pushClientId || !loginInfo || !loginInfo.accessToken) {
+				return;
+			}
+			// 直接用 uni.request：退出时 token 可能已失效，不能走会触发刷新/退出的请求封装
+			uni.request({
+				url: UNI_APP.BASE_URL + "/push/device/unbind",
+				method: "POST",
+				header: {
+					accessToken: loginInfo.accessToken
+				},
+				data: {
+					cid: this.pushClientId
+				}
+			});
+		},
+		initPushListener() {
+			// #ifdef APP-PLUS
+			uni.onPushMessage((res) => {
+				// 只处理点击通知栏；在线时服务端不会推送通知，收到的透传消息忽略
+				if (res.type == 'click') {
+					this.handlePushClick(res.data && res.data.payload);
+				}
+			});
+			// #endif
+		},
+		handlePushClick(payload) {
+			if (typeof payload == 'string') {
+				try {
+					payload = JSON.parse(payload);
+				} catch (e) {
+					return;
+				}
+			}
+			if (!payload || !payload.targetId) {
+				return;
+			}
+			if (chatStore.loading || !userStore.userInfo || !userStore.userInfo.id) {
+				this.pendingPushPayload = payload;
+				return;
+			}
+			this.openChatFromPush(payload);
+		},
+		async openChatFromPush(payload) {
+			const isGroup = payload.chatType == 'GROUP';
+			const type = isGroup ? this.$enums.CONVERSATION_TYPE.GROUP : this.$enums.CONVERSATION_TYPE.PRIVATE;
+			let chatInfo;
+			if (isGroup) {
+				const group = this.loadGroupInfo(payload.targetId);
+				chatInfo = {
+					type: type,
+					targetId: group.id,
+					showName: group.showGroupName,
+					headImage: group.headImageThumb,
+					isDnd: group.isDnd,
+					isTop: group.isTop
+				};
+			} else {
+				const friend = this.loadFriendInfo(payload.targetId);
+				chatInfo = {
+					type: type,
+					targetId: friend.id,
+					showName: friend.showNickName,
+					headImage: friend.headImage,
+					isDnd: friend.isDnd,
+					isTop: friend.isTop
+				};
+			}
+			await chatStore.openChat(chatInfo);
+			const convKey = this.$db.buildConversationKey(type, payload.targetId);
+			uni.navigateTo({
+				url: "/pages/chat/chat-box?convKey=" + convKey
+			});
+		},
 		exit() {
 			console.log("exit");
 			this.isExit = true;
 			wsApi.close(3099);
+			this.unbindPushDevice();
 			uni.removeStorageSync("loginInfo");
 			uni.reLaunch({
 				url: "/pages/login/login"
@@ -649,6 +777,7 @@ export default {
 	},
 	async onLaunch() {
 		await this.$mountDb();
+		this.initPushListener();
 		// 登录状态校验
 		let loginInfo = uni.getStorageSync("loginInfo")
 		this.refreshToken(loginInfo).then(() => {

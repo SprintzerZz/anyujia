@@ -4,8 +4,8 @@
 		<view class="content">
 			<!-- Logo和标题区域 -->
 			<view class="header">
-				<view class="title">欢迎登录</view>
-				<view class="subtitle">登录您的账号，开启聊天之旅</view>
+				<view class="title">欢迎登录 anyujia</view>
+				<view class="subtitle">登录您的 anyujia 账号，开启安心租房与沟通之旅</view>
 			</view>
 
 			<!-- 表单区域 -->

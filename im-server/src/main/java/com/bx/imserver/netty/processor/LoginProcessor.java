@@ -10,6 +10,7 @@ import com.bx.imcommon.enums.IMEventType;
 import com.bx.imcommon.enums.IMForceLogoutType;
 import com.bx.imcommon.model.*;
 import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imcommon.util.JwtUtil;
 import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.IMServerGroup;
@@ -32,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 public class LoginProcessor extends AbstractMessageProcessor<IMLoginInfo> {
 
     private final RedisMQTemplate redisMQTemplate;
+    private final MQPublisher mqPublisher;
 
     @Value("${jwt.accessToken.secret}")
     private String accessTokenSecret;
@@ -83,7 +85,7 @@ public class LoginProcessor extends AbstractMessageProcessor<IMLoginInfo> {
                 logoutInfo.setDevId(loginInfo.getDevId());
                 logoutInfo.setType(IMForceLogoutType.KICKED.code());
                 String queueKey = StrUtil.join(":", IMRedisKey.IM_USER_FORCE_LOGOUT_QUEUE, serverId);
-                redisMQTemplate.opsForList().rightPush(queueKey, logoutInfo);
+                mqPublisher.sendAsync(queueKey, logoutInfo);
             }
         }
         // 绑定用户和channel
@@ -107,7 +109,8 @@ public class LoginProcessor extends AbstractMessageProcessor<IMLoginInfo> {
         event.setEventType(IMEventType.ONLINE.code());
         event.setUserInfo(new IMUserInfo(userId, terminal));
         key = IMRedisKey.IM_USER_EVENT_QUEUE;
-        redisMQTemplate.opsForList().rightPush(key, event);
+        // 以用户 ID 为 key，保证同一用户的上下线事件落在同一分区、顺序不乱
+        mqPublisher.sendAsync(key, userId.toString(), event);
         // 响应ws
         IMSendInfo<Object> sendInfo = new IMSendInfo<>();
         sendInfo.setCmd(IMCmdType.LOGIN.code());

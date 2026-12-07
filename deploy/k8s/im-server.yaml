@@ -1,0 +1,101 @@
+# im-server: WebSocket 长连接节点
+# 下线时间线(terminationGracePeriodSeconds=60):
+#   0s      Pod 标记为 Terminating,从 Endpoints 摘除;preStop sleep 10s,等 Ingress/kube-proxy 同步
+#   10s     SIGTERM -> 就绪探针 503 -> 关闭 8878 监听 -> 推送重连通知(客户端在 10s 窗口内随机重连)
+#   ~25s    等待最多 15s 后,分批强制断开剩余连接
+#   ~30s    停止 Kafka 消费者 -> 投递线程发完剩余消息(最多 10s) -> 进程退出
+#   60s     仍未退出则被 SIGKILL
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: im-server
+  labels:
+    app: im-server
+spec:
+  replicas: 2
+  # 每次只替换一个节点,新节点就绪后再下线旧节点,保证有足够容量承接重连
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  # 新节点就绪后先观察一段时间,让上一个节点的重连流量平稳后再继续滚动
+  minReadySeconds: 15
+  selector:
+    matchLabels:
+      app: im-server
+  template:
+    metadata:
+      labels:
+        app: im-server
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: im-server
+          image: box-im/im-server:latest
+          ports:
+            - name: ws
+              containerPort: 8878
+            - name: health
+              containerPort: 8880
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: redis-password
+            - name: JWT_ACCESSTOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: box-im-secret
+                  key: jwt-access-secret
+            - name: IM_SHUTDOWN_RECONNECT_WINDOW_MS
+              value: "10000"
+            - name: IM_SHUTDOWN_AWAIT_MS
+              value: "15000"
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: im-server
+spec:
+  selector:
+    app: im-server
+  ports:
+    - name: ws
+      port: 8878
+      targetPort: ws

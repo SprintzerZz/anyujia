@@ -27,4 +27,7 @@ public class PrivateMessageDTO {
     @Schema(description = "消息类型 0:文字 1:图片 2:文件 3:语音 4:视频")
     private Integer type;
 
+    @Schema(description = "关联房源id(可选,用于同一房东多套房聊天上下文隔离)")
+    private Long refHouseId;
+
 }

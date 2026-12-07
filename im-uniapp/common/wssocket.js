@@ -50,6 +50,8 @@ let connect = (wsurl, token) => {
 		} else if (sendInfo.cmd == 1) {
 			// 重新开启心跳定时
 			heartCheck.reset();
+		} else if (sendInfo.cmd == 6) {
+			scheduleReconnect(sendInfo.data);
 		} else {
 			// 其他消息转发出去
 			console.log("接收到消息", sendInfo);
@@ -69,6 +71,18 @@ let connect = (wsurl, token) => {
 		isConnect = false;
 		closeCallBack && closeCallBack(e);
 	})
+}
+
+// 服务端即将下线:随机延迟后主动断开,由 onClose 走正常的重连流程,避免所有客户端在同一时刻重连
+let scheduleReconnect = (data) => {
+	const maxDelay = (data && data.maxDelayMs) || 5000;
+	const task = socketTask;
+	setTimeout(() => {
+		// 期间连接可能已被服务端断开并重连成功,不能误关新连接
+		if (socketTask === task) {
+			close(3001);
+		}
+	}, Math.floor(Math.random() * maxDelay));
 }
 
 //定义重连函数
@@ -131,6 +145,36 @@ let sendMessage = (message) => {
 	socketTask.send({ data: message })
 }
 
+// 私聊送达回执：攒一小批再上报，减少上行帧数
+let ackIds = [];
+let ackTimer = null;
+const ACK_BATCH_SIZE = 50;
+const ACK_DELAY_MS = 200;
+
+let ack = (id) => {
+	if (!id) {
+		return;
+	}
+	ackIds.push(id);
+	if (ackIds.length >= ACK_BATCH_SIZE) {
+		flushAck();
+	} else if (!ackTimer) {
+		ackTimer = setTimeout(flushAck, ACK_DELAY_MS);
+	}
+}
+
+let flushAck = () => {
+	ackTimer && clearTimeout(ackTimer);
+	ackTimer = null;
+	const ids = ackIds;
+	ackIds = [];
+	// 连接已断开时直接丢弃，服务端超时后会补推或走离线推送
+	if (!ids.length || !isConnect) {
+		return;
+	}
+	sendMessage(JSON.stringify({ cmd: 7, data: { ids: ids } }));
+}
+
 let onConnect = (callback) => {
 	connectCallBack = callback;
 }
@@ -152,6 +196,7 @@ export {
 	reconnect,
 	close,
 	sendMessage,
+	ack,
 	onConnect,
 	onMessage,
 	onClose

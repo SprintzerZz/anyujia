@@ -100,7 +100,7 @@ class ImStorageDB extends DB {
 		this._saveConvMessages(message.convKey);
 	}
 
-	async findMessageById(messageId, convKey) {
+	async findMessageById(convKey, messageId) {
 		return this._convMessages(convKey).find(m => m.id == messageId);
 	}
 

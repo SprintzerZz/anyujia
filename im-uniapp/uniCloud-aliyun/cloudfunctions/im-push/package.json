@@ -1,0 +1,9 @@
+{
+	"name": "im-push",
+	"version": "1.0.0",
+	"description": "im-platform 离线推送（uni-push 2.0）",
+	"main": "index.js",
+	"extensions": {
+		"uni-cloud-push": {}
+	}
+}

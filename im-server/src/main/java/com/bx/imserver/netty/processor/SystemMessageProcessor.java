@@ -9,7 +9,7 @@ import com.bx.imcommon.model.IMBatchSendResult;
 import com.bx.imcommon.model.IMRecvInfo;
 import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.model.IMUserInfo;
-import com.bx.imcommon.mq.RedisMQTemplate;
+import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imcommon.util.ThreadPoolExecutorFactory;
 import com.bx.imserver.netty.UserChannelCtxMap;
 import io.netty.channel.ChannelHandlerContext;
@@ -30,13 +30,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiredArgsConstructor
 public class SystemMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> {
 
-    private final RedisMQTemplate redisMQTemplate;
+    private final MQPublisher mqPublisher;
     private final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
     @Override
     public void process(IMRecvInfo recvInfo) {
         List<IMUserInfo> receivers = recvInfo.getReceivers();
-        log.info("接收到系统消息,接收用户数量:{}，内容:{}", receivers.size(), recvInfo.getData());
+        log.debug("接收到系统消息,接收用户数量:{}", receivers.size());
         List<IMUserInfo> noChannelReceivers = new ArrayList<>();
         List<IMUserInfo> errorReceivers = new ArrayList<>();
         List<PushTask> pushTasks = new ArrayList<>(receivers.size());
@@ -51,7 +51,7 @@ public class SystemMessageProcessor extends AbstractMessageProcessor<IMRecvInfo>
                     pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(sendInfo)));
                 } else {
                     noChannelReceivers.add(receiver);
-                    log.error("未找到channel，接收者:{}，内容:{}", receiver.getId(), recvInfo.getData());
+                    log.debug("未找到channel，接收者:{}", receiver.getId());
                 }
             } catch (Exception e) {
                 errorReceivers.add(receiver);
@@ -71,8 +71,9 @@ public class SystemMessageProcessor extends AbstractMessageProcessor<IMRecvInfo>
         List<IMUserInfo> asyncErrorReceivers = Collections.synchronizedList(new ArrayList<>());
         AtomicInteger pendingPush = new AtomicInteger(pushTasks.size());
         AtomicBoolean loopFinished = new AtomicBoolean(false);
+        AtomicBoolean completed = new AtomicBoolean(false);
         Runnable tryComplete = () -> {
-            if (loopFinished.get() && pendingPush.get() == 0) {
+            if (loopFinished.get() && pendingPush.get() == 0 && completed.compareAndSet(false, true)) {
                 sendResult(recvInfo, successReceivers, IMSendCode.SUCCESS);
                 sendResult(recvInfo, asyncErrorReceivers, IMSendCode.UNKONW_ERROR);
             }
@@ -103,7 +104,7 @@ public class SystemMessageProcessor extends AbstractMessageProcessor<IMRecvInfo>
                 result.setCode(sendCode.code());
                 result.setData(recvInfo.getData());
                 String key = StrUtil.join(":", IMRedisKey.IM_RESULT_SYSTEM_QUEUE, recvInfo.getServiceName());
-                redisMQTemplate.opsForList().rightPush(key, result);
+                mqPublisher.sendAsync(key, result);
             });
         }
     }

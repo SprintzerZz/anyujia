@@ -1,0 +1,44 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/im_platform?useSSL=false&useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: root
+    password: ${DB_PW}
+    hikari:
+      maximum-pool-size: 64
+      minimum-idle: 16
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PW}
+  kafka:
+    bootstrap-servers: 172.27.0.4:9092
+storage:
+  platform: minio
+  domain: http://172.27.0.4:9000
+  bucket-name: box-im
+  image-path: image
+  file-path: file
+  video-path: video
+  expire-in: 180
+  access-key: minioadmin
+  secret-key: ${REDIS_PW}
+  endpoint: http://127.0.0.1:9000
+webrtc:
+  max-channel: 9
+  iceServers:
+    - urls: stun:stun.l.google.com:19302
+server:
+  tomcat:
+    threads:
+      max: 400
+    max-connections: 20000
+    accept-count: 2000
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+logging:
+  level:
+    root: INFO
+    com.bx: INFO

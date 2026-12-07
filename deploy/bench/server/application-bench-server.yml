@@ -1,0 +1,13 @@
+spring:
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PW}
+  kafka:
+    bootstrap-servers: 172.27.0.4:9092
+logging:
+  level:
+    root: INFO
+websocket:
+  extra-ports: 8871,8872,8873,8874,8875,8876

@@ -69,5 +69,9 @@ public class PrivateMessage {
      */
     private Date sendTime;
 
+    /**
+     * 关联房源id（可选，1房东多房源场景下用于消息级上下文隔离）
+     */
+    private Long refHouseId;
 
 }

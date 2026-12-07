@@ -8,6 +8,21 @@ public final class IMRedisKey {
      */
     public static final String  IM_MAX_SERVER_ID = "im:max_server_id";
     /**
+     * im-server 存活标记，节点定时续期；缺失说明节点已下线
+     */
+    public static final String IM_SERVER_ALIVE = "im:server:alive";
+    public static final long IM_SERVER_ALIVE_TTL_SECOND = 60;
+    public static final long IM_SERVER_ALIVE_RENEW_SECOND = 20;
+    /**
+     * 首次发现节点下线的时间（hash: serverId -> 毫秒时间戳），用于延迟清理其 Kafka topic
+     */
+    public static final String IM_SERVER_DEAD_SINCE = "im:server:dead_since";
+    public static final String IM_LOCK_NODE_TOPIC_CLEAN = "im:lock:node_topic_clean";
+
+    public static String serverAliveKey(Long serverId) {
+        return String.join(":", IM_SERVER_ALIVE, serverId.toString());
+    }
+    /**
      * 用户ID所连接的IM-server的ID
      */
     public static final String  IM_USER_SERVER_ID = "im:user:server_id";
@@ -44,6 +59,11 @@ public final class IMRedisKey {
      * 群聊消息发送结果队列
      */
     public static final String IM_RESULT_GROUP_QUEUE = "im:result:group";
+
+    /**
+     * 客户端送达回执队列（im-server -> 业务层）
+     */
+    public static final String IM_MESSAGE_DELIVERY_ACK_QUEUE = "im:message:delivery_ack";
 
     /**
      * 用户事件队列
