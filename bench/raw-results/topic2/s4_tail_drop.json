@@ -1,0 +1,126 @@
+{
+  "scenario": "S4_tail_message_drop",
+  "cases": [
+    {
+      "dropTail": 1,
+      "trigger": "open_conversation",
+      "dropped": 1,
+      "recovered": true,
+      "recoverMs": 186.61,
+      "finalContinuousSeqNo": 6,
+      "targetMax": 6,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 1,
+      "trigger": "switch_conversation",
+      "dropped": 1,
+      "recovered": true,
+      "recoverMs": 214.59,
+      "finalContinuousSeqNo": 12,
+      "targetMax": 12,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 1,
+      "trigger": "reconnect",
+      "dropped": 1,
+      "recovered": true,
+      "recoverMs": 213.2,
+      "finalContinuousSeqNo": 18,
+      "targetMax": 18,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 1,
+      "trigger": "app_foreground",
+      "dropped": 1,
+      "recovered": true,
+      "recoverMs": 183.27,
+      "finalContinuousSeqNo": 24,
+      "targetMax": 24,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 5,
+      "trigger": "open_conversation",
+      "dropped": 5,
+      "recovered": true,
+      "recoverMs": 124.37,
+      "finalContinuousSeqNo": 34,
+      "targetMax": 34,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 5,
+      "trigger": "switch_conversation",
+      "dropped": 5,
+      "recovered": true,
+      "recoverMs": 154.25,
+      "finalContinuousSeqNo": 44,
+      "targetMax": 44,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 5,
+      "trigger": "reconnect",
+      "dropped": 5,
+      "recovered": true,
+      "recoverMs": 214.28,
+      "finalContinuousSeqNo": 54,
+      "targetMax": 54,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 5,
+      "trigger": "app_foreground",
+      "dropped": 5,
+      "recovered": true,
+      "recoverMs": 154.22,
+      "finalContinuousSeqNo": 64,
+      "targetMax": 64,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 10,
+      "trigger": "open_conversation",
+      "dropped": 10,
+      "recovered": true,
+      "recoverMs": 184.32,
+      "finalContinuousSeqNo": 79,
+      "targetMax": 79,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 10,
+      "trigger": "switch_conversation",
+      "dropped": 10,
+      "recovered": true,
+      "recoverMs": 152.99,
+      "finalContinuousSeqNo": 94,
+      "targetMax": 94,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 10,
+      "trigger": "reconnect",
+      "dropped": 10,
+      "recovered": true,
+      "recoverMs": 183.18,
+      "finalContinuousSeqNo": 109,
+      "targetMax": 109,
+      "outOfOrder": 0
+    },
+    {
+      "dropTail": 10,
+      "trigger": "app_foreground",
+      "dropped": 10,
+      "recovered": true,
+      "recoverMs": 181.99,
+      "finalContinuousSeqNo": 124,
+      "targetMax": 124,
+      "outOfOrder": 0
+    }
+  ],
+  "timestamp": "2026-12-22T12:11:05.783Z"
+}

@@ -67,6 +67,19 @@ export interface GroupMessageHistoryDTO {
   maxSeqNo?: number;
 }
 
+export interface GroupMessageSyncDTO {
+  /** 群id */
+  groupId: number;
+  /** 补拉起始序号（含） */
+  fromSeqNo?: number;
+  /** 补拉结束序号（含） */
+  toSeqNo?: number;
+  /** 单次最大序号跨度 */
+  limit?: number;
+  /** 是否计算有效同步起点 */
+  includeBaseline?: boolean;
+}
+
 export interface MessageDeleteDTO {
   /** 会话id,即好友id/群id */
   chatId: number;

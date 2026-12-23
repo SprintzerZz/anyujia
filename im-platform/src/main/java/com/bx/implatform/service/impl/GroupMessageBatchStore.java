@@ -1,6 +1,7 @@
 package com.bx.implatform.service.impl;
 
 import com.alibaba.fastjson.JSON;
+import com.bx.implatform.bench.BenchRuntimeConfig;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.entity.GroupMessage;
 import lombok.RequiredArgsConstructor;
@@ -99,6 +100,10 @@ public class GroupMessageBatchStore {
         return Boolean.TRUE.equals(redis.hasKey(seqKey));
     }
 
+    public Long incrementSeq(String seqKey) {
+        return redis.opsForValue().increment(seqKey, 1L);
+    }
+
     /**
      * 原子地分配群消息 id 和群内序号并暂存；seqInitializer 在群序号缓存缺失时从库恢复。
      */
@@ -149,6 +154,40 @@ public class GroupMessageBatchStore {
         return Long.valueOf(min.iterator().next());
     }
 
+    /** 是否仍有尚未刷盘的群聊暂存消息，供缺口补拉在无暂存时跳过分布式锁和刷盘开销。 */
+    public boolean hasPending() {
+        Long count = redis.opsForZSet().zCard(RedisKey.IM_GROUP_MESSAGE_PENDING_IDS);
+        return count != null && count > 0;
+    }
+
+    public Long getSeqValue(String seqKey) {
+        return parseLong(redis.opsForValue().get(seqKey));
+    }
+
+    public List<Long> multiGetSeqValues(List<String> seqKeys) {
+        if (seqKeys == null || seqKeys.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> values = redis.opsForValue().multiGet(seqKeys);
+        List<Long> result = new ArrayList<>(seqKeys.size());
+        for (int i = 0; i < seqKeys.size(); i++) {
+            String raw = (values != null && i < values.size()) ? values.get(i) : null;
+            result.add(parseLong(raw));
+        }
+        return result;
+    }
+
+    private Long parseLong(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** Returns false when the writer already committed and removed the staged record. */
     public boolean updatePendingStatus(Long id, Integer status) {
         RLock lock = redisson.getLock(RedisKey.IM_LOCK_GROUP_MESSAGE_BATCH);
@@ -168,6 +207,9 @@ public class GroupMessageBatchStore {
 
     @Scheduled(fixedDelay = 100)
     public void flush() {
+        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdBatchFlush) {
+            return;
+        }
         RLock lock = redisson.getLock(RedisKey.IM_LOCK_GROUP_MESSAGE_BATCH);
         long deadline = System.currentTimeMillis() + FLUSH_BUDGET_MILLIS;
         // 每批之间释放锁，让撤回、读前刷盘等操作有机会插入
@@ -224,10 +266,25 @@ public class GroupMessageBatchStore {
             message.setId(Long.valueOf(fields.get(i).toString()));
             messages.add(message);
         }
+        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdFlushBeforeInsertMs > 0) {
+            sleepQuietly(BenchRuntimeConfig.holdFlushBeforeInsertMs);
+        }
         insertBatch(messages);
+        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdFlushBeforeAckMs > 0) {
+            sleepQuietly(BenchRuntimeConfig.holdFlushBeforeAckMs);
+        }
         redis.execute(ACK, List.of(RedisKey.IM_GROUP_MESSAGE_PENDING,
                 RedisKey.IM_GROUP_MESSAGE_PENDING_IDS), ids.toArray());
+        BenchRuntimeConfig.recordGroupBatch(messages.size());
         return messages.size();
+    }
+
+    private void sleepQuietly(int ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void insertBatch(List<GroupMessage> messages) {

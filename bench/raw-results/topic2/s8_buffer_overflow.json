@@ -1,0 +1,81 @@
+{
+  "scenario": "S8_buffer_capacity_overflow",
+  "cases": [
+    {
+      "aheadCount": 50,
+      "totalMessages": 51,
+      "peakBufferSize": 50,
+      "capRespected100": true,
+      "overflowedFlag": false,
+      "lowSeqPriorityRetained": true,
+      "maxSeqNoHighWatermarkRetained": true,
+      "heapDeltaKB": 185.4,
+      "syncPullPages": 0,
+      "recovered": true,
+      "uniqueCommitted": 51,
+      "completenessRate": 1,
+      "finalOutOfOrder": 0
+    },
+    {
+      "aheadCount": 100,
+      "totalMessages": 101,
+      "peakBufferSize": 100,
+      "capRespected100": true,
+      "overflowedFlag": false,
+      "lowSeqPriorityRetained": true,
+      "maxSeqNoHighWatermarkRetained": true,
+      "heapDeltaKB": 287.2,
+      "syncPullPages": 0,
+      "recovered": true,
+      "uniqueCommitted": 101,
+      "completenessRate": 1,
+      "finalOutOfOrder": 0
+    },
+    {
+      "aheadCount": 200,
+      "totalMessages": 201,
+      "peakBufferSize": 100,
+      "capRespected100": true,
+      "overflowedFlag": true,
+      "lowSeqPriorityRetained": true,
+      "maxSeqNoHighWatermarkRetained": true,
+      "heapDeltaKB": 800.3,
+      "syncPullPages": 1,
+      "recovered": true,
+      "uniqueCommitted": 201,
+      "completenessRate": 1,
+      "finalOutOfOrder": 0
+    },
+    {
+      "aheadCount": 500,
+      "totalMessages": 501,
+      "peakBufferSize": 100,
+      "capRespected100": true,
+      "overflowedFlag": true,
+      "lowSeqPriorityRetained": true,
+      "maxSeqNoHighWatermarkRetained": true,
+      "heapDeltaKB": 2420.2,
+      "syncPullPages": 4,
+      "recovered": true,
+      "uniqueCommitted": 501,
+      "completenessRate": 1,
+      "finalOutOfOrder": 0
+    },
+    {
+      "aheadCount": 1000,
+      "totalMessages": 1001,
+      "peakBufferSize": 100,
+      "capRespected100": true,
+      "overflowedFlag": true,
+      "lowSeqPriorityRetained": true,
+      "maxSeqNoHighWatermarkRetained": true,
+      "heapDeltaKB": 5094.8,
+      "syncPullPages": 9,
+      "recovered": true,
+      "uniqueCommitted": 1001,
+      "completenessRate": 1,
+      "finalOutOfOrder": 0
+    }
+  ],
+  "timestamp": "2026-12-22T12:11:12.767Z"
+}

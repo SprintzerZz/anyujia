@@ -4,11 +4,14 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.GroupMessageDTO;
 import com.bx.implatform.dto.GroupMessageHistoryDTO;
+import com.bx.implatform.dto.GroupMessageSyncDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.entity.GroupMessage;
 import com.bx.implatform.vo.GroupMessageVO;
+import com.bx.implatform.vo.MessageSyncVO;
 
 import java.util.List;
+import java.util.Map;
 
 public interface GroupMessageService extends IService<GroupMessage> {
 
@@ -77,4 +80,14 @@ public interface GroupMessageService extends IService<GroupMessage> {
      * @param message
      */
     void saveMessage(GroupMessage message);
+
+    /**
+     * 按序号缺口补拉群聊消息，返回可见消息、服务端确认的可跳过区间及有效同步起点
+     */
+    MessageSyncVO<GroupMessageVO> syncMessages(GroupMessageSyncDTO dto);
+
+    /**
+     * 批量查询当前用户所在群聊的服务端最大可见序号（用于尾部消息校验）
+     */
+    Map<Long, Long> findMaxSeqNos(List<Long> groupIds);
 }

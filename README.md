@@ -30,9 +30,13 @@
   * 私聊已读剥离全局批量锁，合并脏区间后由 `200ms` 后台任务区间更新 MySQL（刷库前校验待写队列下界防止 `UPDATE` 早于 `INSERT`），离线与历史拉取自动叠加 Redis 最新水位线保障读己所写一致。
   * 群聊已读 `500ms` 异步批量 `UPSERT (GREATEST)` 持久化至 `im_group_read_position`（缓存缺失时 Lua 无覆盖回源 + 24h 防穿透）；群回执按 `300ms` 时间窗口原子合并，消除大群同时打开时的 `HGETALL` 与推送风暴。
   * 交互式链路时序图见 [doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)。
-* **Netty 网关与 K8s 优雅下线**：
-  * WS/TCP 编码器复用 `EncodedSendInfo`（群消息一次序列化、所有接收者共享字节），提升大群扇出能力；调整 `SO_BACKLOG=1024`，支持 `websocket.extra-ports` 多端口扩展。
-  * 提供独立健康探针端口与 `GracefulShutdown`：收到 `SIGTERM` 后置未就绪、停接新连接并向已登录客户端广播 `cmd=6` 打散重连，详见 [deploy/README.md](deploy/README.md)。
+* **会话消息端到端有序性与补拉风暴治理**：
+  * 服务端基于 Redis Lua 分配单调会话 `seq_no`；Web（`im-web/src/utils/messageReorder.ts`）与移动端（`im-uniapp/common/messageReorder.js`）维护持久化 `continuousSeqNo`、`maxSeqNo`、`Map` 乱序缓冲区（上限 100 条、低序号优先保留）及 `runSerial` 串行合并入口，解决多实例并发乱序与重复展示。
+  * 新增 `/message/private/sync`、`/message/group/sync` 与尾部静默缺口校验 `/message/sync/tail`，服务端结合成员进退群边界、会话删除、消息过期与 `hasPending()/flushPending()` 在途落库状态返回 `syncStartSeqNo`、`skipRanges` 与 `confirmed`，确保不误跳未落库消息。
+  * 针对千人群同时丢帧引发的补拉风暴，客户端实施 `300~800ms` 随机抖动、单会话单飞与 `300ms` 冷却、单客户端全局并发上限 `3`、500ms 基准指数退避（上限 15s、最多 6 次）；服务端提供 `message-sync`（`30/10s`）与 `group-sync`（压测调优至 `500/10s`）滑动窗口限流。
+* **Netty 网关调优与 K8s 优雅下线**：
+  * 启用 Netty **Native Epoll**、`@Sharable` 共享编解码器、`EncodedSendInfo` 群广播帧与预编码心跳复用，并调整 `SO_BACKLOG=1024` 与 `websocket.extra-ports` 多端口扩展，显著降低高频心跳 CPU 与 Eden 分配速率。
+  * 提供独立健康探针端口与基于 Spring `SmartLifecycle` 的 `GracefulShutdown`：收到 `SIGTERM` 后置未就绪摘流、停接新连接并向存量客户端广播 `cmd=6` 指令在 `5s` 随机窗口内平滑迁往健康节点，详见 [deploy/README.md](deploy/README.md)。
 * **风控与数据治理**：
   * 支持用户黑名单拦截、基于 Redis 滑动窗口的私聊/群聊/加好友频控（`RateLimiter`）、`XssUtil` 关键字预筛优化，以及冷热消息定时归档任务（`MessageArchiveTask`，默认保留最近 180 天在主表，超期迁入 `*_archive`）。
 
@@ -55,15 +59,15 @@
 
 ## 内网实测压测数据摘要
 
-完整压测环境、复现脚本与问题排查记录见 [deploy/bench/README.md](deploy/bench/README.md)（测试时间：2026-11-10，腾讯云同可用区单台 8C16G 服务机全栈同机部署，另配 1 台 8C16G Go 压测机 `boxbench`）：
+完整双服务器全链路专项压测报告、14 张可视化图表、原始实测数据与一键复现套件见 [bench/reports/FINAL_BENCHMARK_REPORT.md](bench/reports/FINAL_BENCHMARK_REPORT.md) 与 [bench/README.md](bench/README.md)（测试环境：腾讯云同可用区双台 8C15G 云主机，私网 RTT 均值 `0.048ms`、双向带宽 `5.61 / 11.22 Gbps`；业务机同宿 2×`im-platform` + 2×`im-server` + MySQL 8.0 / Redis 7.2 / Kafka 3.8 KRaft / MinIO / Nginx，中间件仅绑定 `127.0.0.1`）：
 
-| 压测维度 | 核心结果 | 说明 |
+| 压测专项 | 核心实测结果 | 详细报告 |
 | :--- | :--- | :--- |
-| **私聊吞吐（1000 在线，全量 ACK）** | `5,058 → 7,067 msg/s（+40%）` | 30 万条 0 丢失 / 0 重复；25,000 会话 `seq` 0 重复 / 0 断档 / 0 倒置；限速 2000/s 时 e2e p99 `14.8 ms` |
-| **群聊扇出（1000 / 3000 人大群）** | 推送 `~8 万 → ~22 万条/s` | `EncodedSendInfo` 一次序列化优化后，e2e p99 从十几秒降至 `1~5 s`，0 丢失 |
-| **单机长连接容量** | `300,000` 并发长连接 | 2,000/s 建连 0 失败，保持 90–120s 0 断开；20s 心跳稳态 CPU ~110%，老年代约 1 GB（约 3.5 KB/连接） |
-
-> 注：以上压测数据基于 2026-11-10 当时版本测得；此后仓库已继续补充 `GroupMessageBatchStore`（群消息写前暂存批量落库）与 `ReadPositionStore`（已读游标 Lua 推进与群回执防抖），尚未在同环境重跑压测。
+| **大群扇出与无锁批写** | 100 人热群（120s 稳态）TPS `315 → 2,352`（**7.5 倍**）、E2E P99 `745 → 31ms`（**-95.8%**），35.3 万条消息合并为 1,576 次批量 `INSERT`（均值 `224.2` 条/批，**写库 SQL 次数降 99.55%**）；千人群持续推送 **58.6 万条/秒**（2 分钟实收 7,047 万帧），27 组压测送达与落库完整率均 **100%** | [GROUP_FANOUT_BENCHMARK.md](bench/reports/GROUP_FANOUT_BENCHMARK.md) |
+| **消息有序性与可靠性** | 多实例并发注入 `66.2%~71.1%` 原始到达乱序（真实 Chrome DOM 验证 `78.6%`）→ **最终提交与展示乱序均 0%**；1 万条重复注入 0 误显、10 类异步落库一致性场景 0 非法跳过；千人群补拉 100ms 峰值 `977 → 208`（**-78.7%**）、`/sync` P99 `203.9 → 6.7ms`（**-96.7%**）；客户端重排额外延迟仅 `2.1ms`，缺失恢复率 **100%** | [MESSAGE_ORDERING_BENCHMARK.md](bench/reports/MESSAGE_ORDERING_BENCHMARK.md) |
+| **海量长连接与心跳调优** | 双 `im-server` 承载 **30 万真实鉴权 WS 长连接 15 分钟稳态**（存活 **99.97%**、心跳 **100%**、CPU 均值 `8.3%`、均摊 ~`4.1KB/连接`）；10 万连接 5s 高频心跳下 Epoll + 共享编解码 + 预编码心跳使双实例 CPU 降 **39.7%**、单机 Eden 分配降 **90.2%**（JFR 实证消除反射与 NIO 锁热点）；10 万在线活跃私聊 E2E P99 `12.4~14.2ms` | [LONG_CONNECTION_BENCHMARK.md](bench/reports/LONG_CONNECTION_BENCHMARK.md) |
+| **双节点 `SIGTERM` 优雅下线** | 1k / 10k / 50k 真实连接持续 200 QPS 流量下 `SIGTERM` `7.6~8.1s` 退出，存量连接迁移成功率 **100%**、异常断连 `0`、不可用窗口 **0 秒**；较 `SIGKILL` 崩溃单秒重连洪峰 `3,980 → 1,024 conn/s`（**-74.3%**）、E2E Max 由 `55s` 压至 `27ms` | [LONG_CONNECTION_BENCHMARK.md](bench/reports/LONG_CONNECTION_BENCHMARK.md) |
+| **私聊极限吞吐（2026-11-10 基线）** | 1,000 在线全量 ACK 下 `5,058 → 7,067 msg/s（+40%）`，30 万条 0 丢失 / 0 重复，2.5 万会话 `seq` 0 断档 / 0 倒置 | [deploy/bench/README.md](deploy/bench/README.md) |
 
 ---
 
@@ -78,7 +82,8 @@
 ├── im-web           # Web 客户端与运营管理端（Vue 3 + TypeScript + Vite）
 ├── im-uniapp        # 移动端（uni-app，支持 App / H5 / 微信小程序）
 ├── db               # MySQL 基础建表脚本与按模块拆分的增量迁移 SQL
-├── deploy           # Docker / Kubernetes / Nginx 部署配置与 boxbench 压测工具
+├── bench            # 双服务器全链路压测套件、14 张实测图表、专项/总报告与原始结果
+├── deploy           # Docker / Kubernetes / Nginx 部署配置与旧版 boxbench 压测工具
 └── doc              # 交互式链路时序图（如 im_read_receipt_flow.html）与技术资料
 ```
 
@@ -136,8 +141,10 @@ npm run dev
 
 ## 相关文档
 
+* 双服务器全链路专项压测总报告（大群扇出 / 保序与可靠性 / 30万长连接与优雅下线）：[bench/reports/FINAL_BENCHMARK_REPORT.md](bench/reports/FINAL_BENCHMARK_REPORT.md)
+* 压测套件一键部署与复现指南：[bench/README.md](bench/README.md)
 * Docker / K8s 部署与优雅下线说明：[deploy/README.md](deploy/README.md)
-* 内网高并发压测报告与复现脚本：[deploy/bench/README.md](deploy/bench/README.md)
+* 早期单机私聊/群聊压测基线：[deploy/bench/README.md](deploy/bench/README.md)
 * 已读未读与回执优化交互式时序图：[doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)
 
 ---

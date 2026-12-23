@@ -1,0 +1,55 @@
+{
+  "time": "2026-12-22T11:29:59.911Z",
+  "checks": {
+    "dualPlatformRouting": {
+      "ok": true,
+      "upstreamCounts": {
+        "127.0.0.1:18888": 6,
+        "127.0.0.1:18898": 6
+      }
+    },
+    "privateChat10": {
+      "ok": true,
+      "sent": 20,
+      "received": 20,
+      "recallCode": 200
+    },
+    "offlineReconnectAndSync": {
+      "ok": true,
+      "offlinePulled": 8,
+      "syncServerMaxSeqNo": 6,
+      "syncConfirmed": true,
+      "tailPrivateMax": 6,
+      "coordContinuousSeqNo": 6,
+      "coordCommittedSeqs": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "strictOrder": true
+    },
+    "groupChat100": {
+      "ok": true,
+      "sent": 10,
+      "expectedDeliveries": 990,
+      "actualDeliveries": 990,
+      "seqsContinuous": true,
+      "recallCode": 200,
+      "syncMessages": 11,
+      "syncServerMaxSeqNo": 11,
+      "syncConfirmed": true,
+      "wsNodeDist": {
+        "node0": 50,
+        "node1": 50
+      }
+    }
+  },
+  "passed": true,
+  "finalUpstreamCounts": {
+    "127.0.0.1:18888": 26,
+    "127.0.0.1:18898": 26
+  }
+}

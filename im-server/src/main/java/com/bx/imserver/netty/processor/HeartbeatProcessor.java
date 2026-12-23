@@ -1,8 +1,11 @@
 package com.bx.imserver.netty.processor;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.bx.imcommon.contant.IMConstant;
 import com.bx.imcommon.contant.IMRedisKey;
+import com.bx.imcommon.enums.IMCmdType;
 import com.bx.imcommon.model.IMHeartbeatInfo;
+import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.mq.RedisMQTemplate;
 import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.EncodedSendInfo;
@@ -10,8 +13,10 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.AttributeKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -26,10 +31,20 @@ public class HeartbeatProcessor extends AbstractMessageProcessor<IMHeartbeatInfo
 
     private final RedisMQTemplate redisMQTemplate;
 
+    /** 对照实验开关（默认 true 复用预编码心跳应答；设为 false 还原每次分配+序列化） */
+    @Value("${websocket.pre-encoded-heartbeat:true}")
+    private boolean preEncodedHeartbeat = true;
+
     @Override
     public void process(ChannelHandlerContext ctx, IMHeartbeatInfo beatInfo) {
-        // 复用预编码心跳应答，消除海量长连接下每秒上万次对象分配与 JSON 序列化
-        ctx.channel().writeAndFlush(EncodedSendInfo.heartbeatPong());
+        if (preEncodedHeartbeat) {
+            // 复用预编码心跳应答，消除海量长连接下每秒上万次对象分配与 JSON 序列化
+            ctx.channel().writeAndFlush(EncodedSendInfo.heartbeatPong());
+        } else {
+            IMSendInfo<Object> sendInfo = new IMSendInfo<>();
+            sendInfo.setCmd(IMCmdType.HEART_BEAT.code());
+            ctx.channel().writeAndFlush(sendInfo);
+        }
         // 设置属性
         Long current = ctx.channel().attr(HEARTBEAT_TIMES_ATTR).get();
         long heartbeatTimes = (current == null ? 0L : current) + 1L;
@@ -51,6 +66,12 @@ public class HeartbeatProcessor extends AbstractMessageProcessor<IMHeartbeatInfo
 
     @Override
     public IMHeartbeatInfo transForm(Object o) {
-        return EMPTY_HEARTBEAT;
+        if (preEncodedHeartbeat) {
+            return EMPTY_HEARTBEAT;
+        }
+        if (o instanceof Map<?, ?> map) {
+            return BeanUtil.fillBeanWithMap(map, new IMHeartbeatInfo(), false);
+        }
+        return new IMHeartbeatInfo();
     }
 }

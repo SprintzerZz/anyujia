@@ -1,0 +1,36 @@
+{
+  "expiredSeqNo": 1,
+  "freshSeqNo": 2,
+  "syncResponse": {
+    "messages": [
+      {
+        "id": 19668,
+        "localId": "s5exp2",
+        "seqNo": 2,
+        "groupId": 106,
+        "sendId": 501,
+        "sendNickName": "u501",
+        "content": "s5-fresh-msg",
+        "type": 0,
+        "receipt": null,
+        "receiptOk": null,
+        "readedCount": 0,
+        "atUserIds": null,
+        "status": 0,
+        "sendTime": 1797941328418,
+        "deleted": false
+      }
+    ],
+    "skipRanges": [
+      {
+        "start": 1,
+        "end": 1
+      }
+    ],
+    "syncStartSeqNo": 2,
+    "serverMaxSeqNo": 2,
+    "hasMore": false,
+    "nextSeqNo": 2,
+    "confirmed": true
+  }
+}

@@ -16,6 +16,7 @@ import com.bx.imserver.netty.UserChannelCtxMap;
 import io.netty.channel.ChannelHandlerContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -34,34 +35,62 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> 
     private final MQPublisher mqPublisher;
     private final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
+    /** 对照实验开关（默认 true 复用预编码广播帧；设为 false 时按接收者逐条序列化） */
+    @Value("${im.bench.broadcast-frame-reuse:true}")
+    private boolean broadcastFrameReuse = true;
+
+    /** 对照实验开关（默认 false 降噪；设为 true 时还原 58be3e1f 热路径 INFO/ERROR 日志） */
+    @Value("${im.bench.hot-log-enabled:false}")
+    private boolean hotLogEnabled = false;
+
     @Override
     public void process(IMRecvInfo recvInfo) {
         IMUserInfo sender = recvInfo.getSender();
         List<IMUserInfo> receivers = recvInfo.getReceivers();
-        log.debug("接收到群消息，发送者:{},接收用户数量:{}", sender.getId(), receivers.size());
+        if (hotLogEnabled) {
+            log.info("接收到群消息，发送者:{},接收用户数量:{}，内容:{}", sender.getId(), receivers.size(), recvInfo.getData());
+        } else {
+            log.debug("接收到群消息，发送者:{},接收用户数量:{}", sender.getId(), receivers.size());
+        }
         List<IMUserInfo> noChannelReceivers = new ArrayList<>();
         List<IMUserInfo> errorReceivers = new ArrayList<>();
         List<PushTask> pushTasks = new ArrayList<>(receivers.size());
-        IMSendInfo<Object> sendInfo = new IMSendInfo<>();
-        sendInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
-        sendInfo.setData(recvInfo.getData());
-        EncodedSendInfo encoded;
-        try {
-            encoded = EncodedSendInfo.of(sendInfo);
-        } catch (Exception e) {
-            log.error("群消息序列化失败,发送者:{},内容:{}", sender.getId(), recvInfo.getData(), e);
-            sendResult(recvInfo, receivers, IMSendCode.UNKONW_ERROR);
-            return;
+        EncodedSendInfo encoded = null;
+        if (broadcastFrameReuse) {
+            IMSendInfo<Object> sendInfo = new IMSendInfo<>();
+            sendInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
+            sendInfo.setData(recvInfo.getData());
+            try {
+                encoded = EncodedSendInfo.of(sendInfo);
+            } catch (Exception e) {
+                log.error("群消息序列化失败,发送者:{},内容:{}", sender.getId(), recvInfo.getData(), e);
+                sendResult(recvInfo, receivers, IMSendCode.UNKONW_ERROR);
+                return;
+            }
         }
         for (IMUserInfo receiver : receivers) {
             try {
                 ChannelHandlerContext channelCtx =
                     UserChannelCtxMap.getChannelCtx(receiver.getId(), receiver.getTerminal());
                 if (!Objects.isNull(channelCtx)) {
-                    pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(encoded)));
+                    Object outbound;
+                    if (broadcastFrameReuse) {
+                        outbound = encoded;
+                    } else {
+                        IMSendInfo<Object> perReceiver = new IMSendInfo<>();
+                        perReceiver.setCmd(IMCmdType.GROUP_MESSAGE.code());
+                        perReceiver.setData(recvInfo.getData());
+                        outbound = perReceiver;
+                    }
+                    pushTasks.add(new PushTask(receiver, channelCtx.channel().writeAndFlush(outbound)));
                 } else {
                     noChannelReceivers.add(receiver);
-                    log.debug("未找到channel,发送者:{},接收id:{}", sender.getId(), receiver.getId());
+                    if (hotLogEnabled) {
+                        log.error("未找到channel,发送者:{},接收id:{}，内容:{}", sender.getId(), receiver.getId(),
+                            recvInfo.getData());
+                    } else {
+                        log.debug("未找到channel,发送者:{},接收id:{}", sender.getId(), receiver.getId());
+                    }
                 }
             } catch (Exception e) {
                 errorReceivers.add(receiver);

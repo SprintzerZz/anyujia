@@ -903,6 +903,8 @@ const initConversation = async () => {
   await scrollToBottom();
   // 消息已读
   await readedMessage();
+  // 进入会话时执行节流尾部校验，发现尾部静默丢消息时自动补拉
+  void chatStore.verifyConversationTail(props.conversation.key);
 };
 
 watch(
@@ -925,10 +927,11 @@ watch(loading, async (newLoading) => {
     await loadReaded(props.conversation.targetId);
   }
   // 如果用户所在的会话拉到了新的离线消息，需重置会话内的消息，否则新消息会不显示
-  if (chatStore.hasMoreLastMessage) {
+  if (chatStore.hasMoreNextMessage || chatStore.hasMoreLastMessage) {
     await chatStore.resetMessages(props.conversation.key);
     await scrollToBottom();
   }
+  void chatStore.verifyConversationTail(props.conversation.key, true);
 });
 
 onMounted(() => {

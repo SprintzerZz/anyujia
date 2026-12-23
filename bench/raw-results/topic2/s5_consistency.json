@@ -1,0 +1,120 @@
+{
+  "scenario": "S5_valid_gap_and_async_consistency",
+  "illegalSkipCount": 0,
+  "details": {
+    "sub1_mid_join": {
+      "inviteCode": 500,
+      "preSeq": 0,
+      "postSeq": 6,
+      "returnedSeqs": [],
+      "coordContinuousSeqNo": 0,
+      "noPermanentBlock": false
+    },
+    "sub2_quit_rejoin": {
+      "quitCode": 500,
+      "rejoinCode": 500,
+      "duringQuitSeqs": [
+        7,
+        8,
+        9
+      ],
+      "afterRejoinSeq": 10,
+      "returnedSeqs": []
+    },
+    "sub4_recall_before_original": {
+      "origSeqNo": 1,
+      "recallCode": 200,
+      "coordContinuousSeqNo": 1,
+      "syncReturnedStatus": 2,
+      "syncSkipRanges": [],
+      "ok": true
+    },
+    "sub5_delete_chat": {
+      "deleteCode": 200,
+      "afterDelSeqNo": 4,
+      "syncStartSeqNo": 4,
+      "confirmed": true,
+      "skipRanges": [
+        {
+          "start": 1,
+          "end": 3
+        }
+      ],
+      "returnedSeqs": [
+        4
+      ]
+    },
+    "sub6_redis_staged_unpersisted": {
+      "stagedSeqs": [
+        11,
+        12
+      ],
+      "duringHold": {
+        "confirmed": true,
+        "skipRanges": [],
+        "returnedCount": 2,
+        "illegalSkip": false
+      },
+      "afterRelease": {
+        "confirmed": true,
+        "returnedSeqs": [
+          11,
+          12
+        ]
+      }
+    },
+    "sub7_inflight_flush_window": {
+      "inflightSeq": 13,
+      "midWindow": {
+        "confirmed": true,
+        "skipRanges": [],
+        "returnedSeqs": [
+          13
+        ],
+        "illegalSkip": false
+      },
+      "postFlush": {
+        "confirmed": true,
+        "returnedSeqs": [
+          13
+        ]
+      }
+    },
+    "sub8_flush_pending_failure": {
+      "seqNo": 14,
+      "duringFault": {
+        "status": 200,
+        "confirmed": false,
+        "skipRanges": [],
+        "illegalSkip": false
+      },
+      "afterRecovery": {
+        "confirmed": true,
+        "returnedSeqs": [
+          14
+        ]
+      }
+    },
+    "sub9_redis_failure": {
+      "duringFault": {
+        "status": 200,
+        "code": 500,
+        "illegalSkip": false
+      },
+      "afterRecovery": {
+        "confirmed": true,
+        "returnedSeqs": [
+          14
+        ]
+      }
+    },
+    "sub10_transient_db_error_recovery": {
+      "targetSeqNo": 14,
+      "syncCalls": 5,
+      "syncErrorsBeforeRecovery": 4,
+      "recovered": true,
+      "finalContinuousSeqNo": 14
+    }
+  },
+  "timestamp": "2026-12-22T12:08:47.758Z"
+}

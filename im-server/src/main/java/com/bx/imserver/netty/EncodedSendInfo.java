@@ -12,6 +12,8 @@ public final class EncodedSendInfo {
 
     /** ObjectMapper 线程安全且构造代价高，必须全局复用 */
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    /** 仅压测对照实验使用，默认 false 复用全局 MAPPER */
+    public static volatile boolean FRESH_MAPPER_PER_FRAME = false;
     private static final EncodedSendInfo HEARTBEAT_PONG = buildHeartbeatPong();
 
     private final byte[] json;
@@ -36,7 +38,8 @@ public final class EncodedSendInfo {
 
     public static byte[] toJson(IMSendInfo<?> sendInfo) {
         try {
-            return MAPPER.writeValueAsBytes(sendInfo);
+            ObjectMapper mapper = FRESH_MAPPER_PER_FRAME ? new ObjectMapper() : MAPPER;
+            return mapper.writeValueAsBytes(sendInfo);
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("下行消息序列化失败", e);
         }

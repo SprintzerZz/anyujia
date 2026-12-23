@@ -75,4 +75,16 @@ public class RateLimiter {
     public void checkFriendAdd(Long userId) {
         check("friend_add", userId, properties.getFriendAdd());
     }
+
+    public void checkMessageSync(Long userId) {
+        check("message_sync", userId, properties.getMessageSync());
+    }
+
+    public void checkGroupSync(Long groupId) {
+        check("group_sync", groupId, properties.getGroupSync());
+    }
+
+    public void checkMessageTail(Long userId) {
+        check("message_tail", userId, properties.getMessageTail());
+    }
 }

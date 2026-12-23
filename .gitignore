@@ -13,3 +13,6 @@
 /im-uniapp/node_modules/
 /im-uniapp/package-lock.json
 /graphify-out/
+/.openidea/
+**/__pycache__/
+*.pyc

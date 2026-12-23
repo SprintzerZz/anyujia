@@ -1,5 +1,6 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.bench.BenchRuntimeConfig;
 import com.bx.implatform.util.RateLimiter;
 
 import cn.hutool.core.collection.CollStreamUtil;
@@ -22,6 +23,7 @@ import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.GroupMessageDTO;
 import com.bx.implatform.dto.GroupMessageHistoryDTO;
+import com.bx.implatform.dto.GroupMessageSyncDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.entity.GroupMember;
 import com.bx.implatform.entity.GroupMessage;
@@ -39,7 +41,10 @@ import com.bx.implatform.session.SessionContext;
 import com.bx.implatform.session.UserSession;
 import com.bx.implatform.util.BeanUtils;
 import com.bx.implatform.util.SensitiveFilterUtil;
+import com.bx.implatform.util.SeqRangeUtil;
 import com.bx.implatform.vo.GroupMessageVO;
+import com.bx.implatform.vo.MessageSyncVO;
+import com.bx.implatform.vo.SeqRangeVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
@@ -96,6 +101,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         }
         // 原子分配消息 id 与群内 seq_no 并写入批量暂存区
         saveMessage(message);
+        BenchRuntimeConfig.maybeDelayBeforeKafka();
         // 群发
         GroupMessageVO vo = convert(message);
         IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
@@ -151,6 +157,7 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         message.setSendTime(new Date());
         // 原子分配消息 id 与群内 seq_no 并写入批量暂存区
         saveMessage(message);
+        BenchRuntimeConfig.maybeDelayBeforeKafka();
         // 群发
         List<Long> userIds = groupMemberService.findUserIdsByGroupId(message.getGroupId());
         GroupMessageVO msgInfo = BeanUtils.copyProperties(message, GroupMessageVO.class);
@@ -412,11 +419,223 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.GROUP.getCode(), dto.getGroupId());
         // 整个会话删掉的消息就不再推送了
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
+        return toMessageVOs(messages, dto.getGroupId(), session.getUserId(), deletions);
+    }
+
+    @Override
+    public MessageSyncVO<GroupMessageVO> syncMessages(GroupMessageSyncDTO dto) {
+        UserSession session = SessionContext.getSession();
+        BenchRuntimeConfig.recordSyncArrival();
+        try {
+            rateLimiter.checkMessageSync(session.getUserId());
+            rateLimiter.checkGroupSync(dto.getGroupId());
+        } catch (GlobalException e) {
+            BenchRuntimeConfig.recordSyncRateLimited();
+            throw e;
+        }
+        if (BenchRuntimeConfig.FAULT_ENABLED) {
+            maybeInjectSyncFault();
+        }
+        BenchRuntimeConfig.recordSyncAccepted();
+        GroupMember member = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
+        if (Objects.isNull(member)) {
+            throw new GlobalException("您已不在群聊里面");
+        }
+        boolean quit = Boolean.TRUE.equals(member.getQuit());
+        Date maxDate = quit ? member.getQuitTime() : null;
+        long serverMaxSeqNo = (quit && maxDate != null)
+                ? findMaxSeqNoBefore(dto.getGroupId(), maxDate)
+                : findMaxSeqNo(dto.getGroupId());
+        Date retentionMinDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
+        Date minDate = (member.getCreatedTime() != null && member.getCreatedTime().after(retentionMinDate))
+                ? member.getCreatedTime()
+                : retentionMinDate;
+        List<MessageDeletion> deletions =
+                messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.GROUP.getCode(),
+                        dto.getGroupId());
+        Long maxDeleteChatMsgId = findMaxDeleteChatMessageId(deletions, dto.getGroupId());
+        boolean needBaseline = Boolean.TRUE.equals(dto.getIncludeBaseline()) || dto.getFromSeqNo() == null;
+        boolean confirmed = true;
+        boolean flushedOnce = false;
+        Long syncStartSeqNo = null;
+        if (needBaseline) {
+            if (serverMaxSeqNo <= 0) {
+                syncStartSeqNo = 1L;
+            } else {
+                boolean hadPending = batchStore.hasPending();
+                GroupMessage firstVisible = findFirstVisibleMessage(dto.getGroupId(), minDate, maxDate, maxDeleteChatMsgId);
+                if (firstVisible == null && (hadPending || batchStore.hasPending())) {
+                    try {
+                        BenchRuntimeConfig.recordSyncFlushPending();
+                        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
+                            throw new IllegalStateException("bench injected flushPending failure");
+                        }
+                        batchStore.flushPending();
+                        flushedOnce = true;
+                        firstVisible = findFirstVisibleMessage(dto.getGroupId(), minDate, maxDate, maxDeleteChatMsgId);
+                    } catch (Exception e) {
+                        log.warn("群聊基线同步刷盘失败，暂不确认跳过区间,groupId:{}", dto.getGroupId(), e);
+                        confirmed = false;
+                    }
+                }
+                if (firstVisible != null && firstVisible.getSeqNo() != null) {
+                    syncStartSeqNo = firstVisible.getSeqNo();
+                } else if (confirmed) {
+                    syncStartSeqNo = serverMaxSeqNo + 1;
+                }
+            }
+        }
+        int limit = dto.getLimit() == null ? 100 : Math.min(100, Math.max(1, dto.getLimit()));
+        long requestedStart = dto.getFromSeqNo() != null
+                ? dto.getFromSeqNo()
+                : (syncStartSeqNo != null ? syncStartSeqNo : 1L);
+        long requestedEnd = (dto.getToSeqNo() != null && dto.getToSeqNo() > 0)
+                ? Math.min(dto.getToSeqNo(), serverMaxSeqNo)
+                : serverMaxSeqNo;
+        List<SeqRangeVO> prefixSkips = new ArrayList<>();
+        long queryStart = requestedStart;
+        if (syncStartSeqNo != null && queryStart < syncStartSeqNo) {
+            long skipUpper = Math.min(syncStartSeqNo - 1, Math.max(requestedEnd, 0L));
+            if (skipUpper >= queryStart) {
+                prefixSkips.add(new SeqRangeVO(queryStart, skipUpper));
+            }
+            queryStart = syncStartSeqNo;
+        }
+        if (serverMaxSeqNo <= 0 || queryStart > requestedEnd) {
+            MessageSyncVO<GroupMessageVO> empty = new MessageSyncVO<>();
+            empty.setMessages(new ArrayList<>());
+            empty.setSkipRanges(SeqRangeUtil.merge(prefixSkips, null));
+            empty.setSyncStartSeqNo(syncStartSeqNo);
+            empty.setServerMaxSeqNo(serverMaxSeqNo);
+            empty.setHasMore(false);
+            empty.setNextSeqNo(Math.max(queryStart, requestedEnd));
+            empty.setConfirmed(confirmed);
+            return empty;
+        }
+        long queryEnd = Math.min(requestedEnd, queryStart + limit - 1);
+        boolean hasMore = queryEnd < requestedEnd;
+        boolean hadPendingBeforeQuery = !flushedOnce && batchStore.hasPending();
+        List<GroupMessage> rawMessages = listBySeqRange(dto.getGroupId(), queryStart, queryEnd);
+        Map<Long, GroupMessage> bySeq = indexBySeqNo(rawMessages);
+        long expectedCount = queryEnd - queryStart + 1;
+        if (bySeq.size() < expectedCount && (hadPendingBeforeQuery || batchStore.hasPending())) {
+            try {
+                BenchRuntimeConfig.recordSyncFlushPending();
+                if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
+                    throw new IllegalStateException("bench injected flushPending failure");
+                }
+                batchStore.flushPending();
+                flushedOnce = true;
+                rawMessages = listBySeqRange(dto.getGroupId(), queryStart, queryEnd);
+                bySeq = indexBySeqNo(rawMessages);
+            } catch (Exception e) {
+                log.warn("群聊缺口补拉刷盘失败，暂不确认缺失序号可跳过,groupId:{},range:[{},{}]",
+                        dto.getGroupId(), queryStart, queryEnd, e);
+                confirmed = false;
+            }
+        }
+        List<GroupMessage> visibleMessages = new ArrayList<>();
+        List<Long> skippableSeqNos = new ArrayList<>();
+        for (long seq = queryStart; seq <= queryEnd; seq++) {
+            GroupMessage m = bySeq.get(seq);
+            if (m == null) {
+                if (confirmed) {
+                    skippableSeqNos.add(seq);
+                }
+                continue;
+            }
+            boolean beforeVisibleWindow = m.getSendTime() != null && m.getSendTime().before(minDate);
+            boolean afterQuit = maxDate != null && m.getSendTime() != null && m.getSendTime().after(maxDate);
+            if (beforeVisibleWindow || afterQuit || isDeleteChat(m, deletions)) {
+                skippableSeqNos.add(seq);
+            } else {
+                visibleMessages.add(m);
+            }
+        }
+        MessageSyncVO<GroupMessageVO> result = new MessageSyncVO<>();
+        result.setMessages(toMessageVOs(visibleMessages, dto.getGroupId(), session.getUserId(), deletions));
+        result.setSkipRanges(SeqRangeUtil.merge(prefixSkips, skippableSeqNos));
+        result.setSyncStartSeqNo(syncStartSeqNo);
+        result.setServerMaxSeqNo(serverMaxSeqNo);
+        result.setHasMore(hasMore);
+        result.setNextSeqNo(hasMore ? queryEnd + 1 : queryEnd);
+        result.setConfirmed(confirmed);
+        return result;
+    }
+
+    @Override
+    public Map<Long, Long> findMaxSeqNos(List<Long> groupIds) {
+        if (CollectionUtil.isEmpty(groupIds)) {
+            return Collections.emptyMap();
+        }
+        UserSession session = SessionContext.getSession();
+        List<Long> uniqueIds = groupIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (uniqueIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, GroupMember> memberMap = new HashMap<>();
+        if (uniqueIds.size() == 1) {
+            GroupMember member = groupMemberService.findByGroupAndUserId(uniqueIds.get(0), session.getUserId());
+            if (member != null) {
+                memberMap.put(uniqueIds.get(0), member);
+            }
+        } else {
+            List<GroupMember> activeMembers = groupMemberService.findByUserId(session.getUserId());
+            if (activeMembers != null) {
+                for (GroupMember m : activeMembers) {
+                    memberMap.put(m.getGroupId(), m);
+                }
+            }
+            for (Long gid : uniqueIds) {
+                if (!memberMap.containsKey(gid)) {
+                    GroupMember member = groupMemberService.findByGroupAndUserId(gid, session.getUserId());
+                    if (member != null) {
+                        memberMap.put(gid, member);
+                    }
+                }
+            }
+        }
+        List<Long> activeGroupIds = new ArrayList<>();
+        Map<Long, Long> result = new LinkedHashMap<>();
+        for (Long gid : uniqueIds) {
+            GroupMember member = memberMap.get(gid);
+            if (member == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(member.getQuit()) && member.getQuitTime() != null) {
+                result.put(gid, Math.max(0L, findMaxSeqNoBefore(gid, member.getQuitTime())));
+            } else {
+                activeGroupIds.add(gid);
+                result.put(gid, 0L);
+            }
+        }
+        if (!activeGroupIds.isEmpty()) {
+            List<String> seqKeys = activeGroupIds.stream()
+                    .map(gid -> StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, gid))
+                    .collect(Collectors.toList());
+            List<Long> cached = batchStore.multiGetSeqValues(seqKeys);
+            for (int i = 0; i < activeGroupIds.size(); i++) {
+                Long gid = activeGroupIds.get(i);
+                Long cachedSeq = i < cached.size() ? cached.get(i) : null;
+                long maxSeq = cachedSeq != null ? cachedSeq : findMaxSeqNoFromDb(gid);
+                result.put(gid, Math.max(0L, maxSeq));
+            }
+        }
+        return result;
+    }
+
+    private List<GroupMessageVO> toMessageVOs(List<GroupMessage> messages, Long groupId, Long userId,
+                                              List<MessageDeletion> deletions) {
+        if (CollectionUtil.isEmpty(messages)) {
+            return new ArrayList<>();
+        }
         // 填充消息状态（缓存缺失时自动回源 DB）
-        long readedMaxId = readPositionStore.getGroupReadedMaxId(dto.getGroupId(), session.getUserId());
-        Map<Long, Long> maxIdMap = readPositionStore.getGroupReadPositions(dto.getGroupId());
-        List<GroupMessageVO> vos = new ArrayList<>();
-        // 转换vo
+        long readedMaxId = readPositionStore.getGroupReadedMaxId(groupId, userId);
+        Map<Long, Long> maxIdMap = readPositionStore.getGroupReadPositions(groupId);
+        List<GroupMessageVO> vos = new ArrayList<>(messages.size());
         for (GroupMessage m : messages) {
             GroupMessageVO vo = convert(m);
             // 标记已经删除的消息
@@ -426,13 +645,125 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 vo.setStatus(MessageStatus.READED.code());
             }
             // 回执消息填充已读人数
-            if (m.getReceipt() && m.getSendId().equals(session.getUserId())) {
+            if (Boolean.TRUE.equals(m.getReceipt()) && userId.equals(m.getSendId())) {
                 int count = getReadedUserIds(maxIdMap, m.getId(), m.getSendId()).size();
                 vo.setReadedCount(count);
             }
             vos.add(vo);
         }
         return vos;
+    }
+
+    private void maybeInjectSyncFault() {
+        if (BenchRuntimeConfig.failSyncRedis) {
+            throw new GlobalException("模拟Redis异常，请稍后重试");
+        }
+        int delayMs = BenchRuntimeConfig.syncInjectDelayMs;
+        if (delayMs > 0) {
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        int code = BenchRuntimeConfig.syncInjectErrorCode;
+        if (code != 0 && BenchRuntimeConfig.syncInjectRemaining.get() > 0
+                && BenchRuntimeConfig.syncInjectRemaining.decrementAndGet() >= 0) {
+            throw new GlobalException(code, "模拟补拉故障 HTTP " + code);
+        }
+    }
+
+    private List<GroupMessage> listBySeqRange(Long groupId, long startSeqNo, long endSeqNo) {
+        BenchRuntimeConfig.recordSyncDbQuery();
+        LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(GroupMessage::getGroupId, groupId);
+        wrapper.between(GroupMessage::getSeqNo, startSeqNo, endSeqNo);
+        wrapper.orderByAsc(GroupMessage::getSeqNo);
+        return this.list(wrapper);
+    }
+
+    private Map<Long, GroupMessage> indexBySeqNo(List<GroupMessage> messages) {
+        Map<Long, GroupMessage> bySeq = new HashMap<>();
+        if (messages == null) {
+            return bySeq;
+        }
+        for (GroupMessage m : messages) {
+            if (m.getSeqNo() != null) {
+                bySeq.putIfAbsent(m.getSeqNo(), m);
+            }
+        }
+        return bySeq;
+    }
+
+    private GroupMessage findFirstVisibleMessage(Long groupId, Date minDate, Date maxDate, Long maxDeleteChatMsgId) {
+        LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(GroupMessage::getSeqNo);
+        wrapper.eq(GroupMessage::getGroupId, groupId);
+        wrapper.ge(GroupMessage::getSendTime, minDate);
+        if (maxDate != null) {
+            wrapper.le(GroupMessage::getSendTime, maxDate);
+        }
+        if (maxDeleteChatMsgId != null) {
+            wrapper.gt(GroupMessage::getId, maxDeleteChatMsgId);
+        }
+        wrapper.orderByAsc(GroupMessage::getSeqNo);
+        wrapper.last("limit 1");
+        return this.getOne(wrapper);
+    }
+
+    long findMaxSeqNo(Long groupId) {
+        String seqKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, groupId);
+        Long cached = batchStore.getSeqValue(seqKey);
+        if (cached != null) {
+            return cached;
+        }
+        return findMaxSeqNoFromDb(groupId);
+    }
+
+    long findMaxSeqNoFromDb(Long groupId) {
+        LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(GroupMessage::getSeqNo);
+        wrapper.eq(GroupMessage::getGroupId, groupId);
+        wrapper.orderByDesc(GroupMessage::getSeqNo);
+        wrapper.last("limit 1");
+        GroupMessage lastMessage = this.getOne(wrapper);
+        if (lastMessage != null && lastMessage.getSeqNo() != null) {
+            return lastMessage.getSeqNo();
+        }
+        Long archivedSeqNo = selectArchivedMaxSeqNo(groupId);
+        return archivedSeqNo != null ? archivedSeqNo : 0L;
+    }
+
+    long findMaxSeqNoBefore(Long groupId, Date quitTime) {
+        LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(GroupMessage::getSeqNo);
+        wrapper.eq(GroupMessage::getGroupId, groupId);
+        wrapper.le(GroupMessage::getSendTime, quitTime);
+        wrapper.orderByDesc(GroupMessage::getSeqNo);
+        wrapper.last("limit 1");
+        GroupMessage lastMessage = this.getOne(wrapper);
+        return (lastMessage != null && lastMessage.getSeqNo() != null) ? lastMessage.getSeqNo() : 0L;
+    }
+
+    Long selectArchivedMaxSeqNo(Long groupId) {
+        return baseMapper == null ? null : baseMapper.selectArchivedMaxSeqNo(groupId);
+    }
+
+    private Long findMaxDeleteChatMessageId(List<MessageDeletion> deletions, Long groupId) {
+        if (CollectionUtil.isEmpty(deletions)) {
+            return null;
+        }
+        Long maxId = null;
+        for (MessageDeletion deletion : deletions) {
+            if (groupId.equals(deletion.getChatId())
+                    && DeleteType.BY_CHAT.getCode().equals(deletion.getDeleteType())
+                    && deletion.getMessageId() != null) {
+                if (maxId == null || deletion.getMessageId() > maxId) {
+                    maxId = deletion.getMessageId();
+                }
+            }
+        }
+        return maxId;
     }
 
 
@@ -473,9 +804,30 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         Long groupId = message.getGroupId();
         String seqKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, groupId);
         String maxIdKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_ID, groupId);
+        if (BenchRuntimeConfig.GROUP_LEGACY_LOCK) {
+            // 仅压测对照实验组 A 使用：还原 58be3e1f 群级分布式锁 + 同步单条写库路径
+            saveMessageLegacyLock(message, groupId, seqKey, maxIdKey);
+            return;
+        }
         batchStore.enqueueNew(message, seqKey, maxIdKey,
                 TimeUnit.DAYS.toSeconds(Constant.MAX_OFFLINE_MESSAGE_DAYS),
                 () -> initSeqNo(groupId, seqKey));
+    }
+
+    private void saveMessageLegacyLock(GroupMessage message, Long groupId, String seqKey, String maxIdKey) {
+        RLock lock = redissonClient.getLock(StrUtil.join(":", RedisKey.IM_LOCK_GROUP_MESSAGE_SAVE, groupId));
+        lock.lock();
+        try {
+            if (!batchStore.hasSeqKey(seqKey)) {
+                initSeqNo(groupId, seqKey);
+            }
+            Long nextSeq = batchStore.incrementSeq(seqKey);
+            message.setSeqNo(nextSeq);
+            this.save(message);
+            redisTemplate.opsForValue().set(maxIdKey, message.getId(), Constant.MAX_OFFLINE_MESSAGE_DAYS, TimeUnit.DAYS);
+        } finally {
+            lock.unlock();
+        }
     }
 
     private List<Long> getReadedUserIds(Map<Long, Long> maxIdMap, Long messageId, Long sendId) {

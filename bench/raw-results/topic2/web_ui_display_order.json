@@ -1,0 +1,17 @@
+{
+  "tool": "Real Chromium (chrome-devtools MCP) + real im-uniapp/common/messageReorder.js + DOM MutationObserver",
+  "url": "http://127.0.0.1:18999/bench/message-ordering/web_ui_verify.html",
+  "totalUniqueMessages": 1000,
+  "rawArrivalTotal": 1010,
+  "rawArrivalOutOfOrder": 794,
+  "rawArrivalOutOfOrderRate": 0.786139,
+  "liveDomAppends": 1000,
+  "liveDomInversions": 0,
+  "finalDomRows": 1000,
+  "uniqueDomSeqs": 1000,
+  "domDuplicateCount": 0,
+  "domDisplayOutOfOrder": 0,
+  "domDisplayOutOfOrderRate": 0.0,
+  "duplicatesCaughtByCoordinator": 2,
+  "strictlyContinuousAndMonotonic": true
+}

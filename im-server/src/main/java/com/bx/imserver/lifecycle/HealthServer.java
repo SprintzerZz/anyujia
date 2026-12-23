@@ -1,5 +1,6 @@
 package com.bx.imserver.lifecycle;
 
+import com.bx.imserver.netty.IMChannelGroup;
 import com.bx.imserver.netty.IMServerGroup;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -51,6 +52,16 @@ public class HealthServer {
         server.createContext("/health/live", exchange -> respond(exchange, true));
         server.createContext("/health/ready",
             exchange -> respond(exchange, serverGroup.isReady() && !gracefulShutdown.isDraining()));
+        server.createContext("/health/stats", exchange -> {
+            String json = String.format("{\"serverId\":%d,\"channels\":%d,\"ready\":%s,\"draining\":%s}",
+                IMServerGroup.serverId, IMChannelGroup.size(), serverGroup.isReady(), gracefulShutdown.isDraining());
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
         server.start();
         log.info("探针服务启动,端口:{}", port);
     }

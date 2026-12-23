@@ -5,10 +5,13 @@ import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.dto.PrivateMessageDTO;
 import com.bx.implatform.dto.PrivateMessageHistoryDTO;
+import com.bx.implatform.dto.PrivateMessageSyncDTO;
 import com.bx.implatform.entity.PrivateMessage;
+import com.bx.implatform.vo.MessageSyncVO;
 import com.bx.implatform.vo.PrivateMessageVO;
 
 import java.util.List;
+import java.util.Map;
 
 public interface PrivateMessageService extends IService<PrivateMessage> {
 
@@ -77,4 +80,14 @@ public interface PrivateMessageService extends IService<PrivateMessage> {
      * @param dto
      */
     List<PrivateMessageVO>  loadHistoryMessage(PrivateMessageHistoryDTO dto);
+
+    /**
+     * 按序号缺口补拉私聊消息，返回可见消息、服务端确认的可跳过区间及有效同步起点
+     */
+    MessageSyncVO<PrivateMessageVO> syncMessages(PrivateMessageSyncDTO dto);
+
+    /**
+     * 批量查询当前用户与指定好友会话的服务端最大序号（用于尾部消息校验）
+     */
+    Map<Long, Long> findMaxSeqNos(List<Long> friendIds);
 }

@@ -1,5 +1,13 @@
 import request from '@/utils/request';
-import type { ChatDeleteDTO, MessageDeleteDTO, PrivateMessageDTO, PrivateMessageHistoryDTO, PrivateMessageVO } from './types';
+import type { MessageSyncResult } from '@/types';
+import type {
+  ChatDeleteDTO,
+  MessageDeleteDTO,
+  PrivateMessageDTO,
+  PrivateMessageHistoryDTO,
+  PrivateMessageSyncDTO,
+  PrivateMessageVO
+} from './types';
 
 /** 发送私聊消息 */
 export const sendPrivateMessage = (data: PrivateMessageDTO) => {
@@ -54,5 +62,15 @@ export const historyPrivateMessage = (data: PrivateMessageHistoryDTO) => {
     url: '/message/private/history',
     method: 'post',
     data
+  });
+};
+
+/** 缺口补拉与合法缺口确认 */
+export const syncPrivateMessage = (data: PrivateMessageSyncDTO, silent = true) => {
+  return request<MessageSyncResult<PrivateMessageVO>>({
+    url: '/message/private/sync',
+    method: 'post',
+    data,
+    silent
   });
 };

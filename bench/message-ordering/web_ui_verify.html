@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Box-IM 真实 Web UI 展示顺序自动化验证</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; background: #f8fafc; color: #0f172a; }
+    .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; }
+    ul { list-style: none; padding: 0; max-height: 420px; overflow-y: auto; font-family: monospace; font-size: 12px; }
+    li { padding: 3px 6px; border-bottom: 1px solid #f1f5f9; }
+    .ooo { background: #fee2e2; color: #b91c1c; }
+    .ok { background: #dcfce7; color: #166534; }
+    #summary { font-size: 13px; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>Box-IM Real Web UI Display-Order Verification (Real MessageReorderCoordinator + MutationObserver)</h2>
+  <pre id="summary">Waiting for test execution...</pre>
+  <div class="panel">
+    <div class="card">
+      <h3>Raw WS Arrival Order (<span id="raw-count">0</span>)</h3>
+      <ul id="raw-list"></ul>
+    </div>
+    <div class="card">
+      <h3>Real DOM Rendered Chat List (<span id="dom-count">0</span>)</h3>
+      <ul id="chat-list"></ul>
+    </div>
+  </div>
+
+  <script type="module">
+    import { MessageReorderCoordinator } from '/im-uniapp/common/messageReorder.js';
+
+    window.runDisplayOrderVerification = async function(traceMessages) {
+      const rawUl = document.getElementById('raw-list');
+      const chatUl = document.getElementById('chat-list');
+      rawUl.innerHTML = '';
+      chatUl.innerHTML = '';
+
+      // Track EVERY DOM mutation live (NEVER sort after the fact!)
+      let liveDomInversions = 0;
+      let liveDomAppends = 0;
+      let lastDomSeq = 0;
+      const domSeqTimeline = [];
+
+      const observer = new MutationObserver((mutations) => {
+        for (const mut of mutations) {
+          for (const node of mut.addedNodes) {
+            if (node.nodeType === 1 && node.dataset && node.dataset.seqno) {
+              const s = Number(node.dataset.seqno);
+              liveDomAppends++;
+              if (s <= lastDomSeq) {
+                liveDomInversions++;
+              }
+              lastDomSeq = Math.max(lastDomSeq, s);
+              domSeqTimeline.push(s);
+            }
+          }
+        }
+      });
+      observer.observe(chatUl, { childList: true });
+
+      const bySeq = new Map(traceMessages.map((m) => [Number(m.seqNo), m]));
+      const maxSeq = Math.max(...traceMessages.map((m) => Number(m.seqNo)));
+      const minSeq = Math.min(...traceMessages.map((m) => Number(m.seqNo)));
+      const conv = { targetId: 101, type: 'GROUP', continuousSeqNo: minSeq - 1, maxSeqNo: minSeq - 1, maxMessageId: 0 };
+
+      let dupCaught = 0;
+      const coord = new MessageReorderCoordinator({
+        getConversation: () => conv,
+        isPrivateConv: () => false,
+        isGroupConv: () => true,
+        onMatchLocalSending: async () => false,
+        onDuplicateMessage: async () => { dupCaught++; },
+        onCommitBatch: async (_k, batch) => {
+          const frag = document.createDocumentFragment();
+          for (const item of batch) {
+            const li = document.createElement('li');
+            li.className = 'msg-row ok';
+            li.dataset.seqno = String(item.message.seqNo);
+            li.textContent = `[seqNo=${item.message.seqNo}] id=${item.message.id} (${item.source}) ${item.message.content}`;
+            frag.appendChild(li);
+          }
+          chatUl.appendChild(frag);
+          document.getElementById('dom-count').textContent = String(chatUl.children.length);
+        },
+        onSaveConversation: async () => {},
+        fetchSync: async (_conv, req) => {
+          const out = [];
+          const end = Math.min(req.toSeqNo || maxSeq, req.fromSeqNo + (req.limit || 100) - 1);
+          for (let s = req.fromSeqNo; s <= end; s++) {
+            if (bySeq.has(s)) out.push(bySeq.get(s));
+          }
+          return { messages: out, serverMaxSeqNo: maxSeq, confirmed: true, hasMore: end < maxSeq, skipRanges: [] };
+        },
+        fetchTails: async () => ({ privateMaxSeqNos: {}, groupMaxSeqNos: { '101': maxSeq } }),
+      }, { minGapWaitMs: 60, maxGapWaitMs: 120 });
+
+      // Feed messages in real out-of-order arrival trace (including duplicates and dropped frames!)
+      let rawMaxSeen = 0;
+      let rawOOO = 0;
+      let rawTotal = 0;
+      for (const frame of traceMessages) {
+        if (frame._dropRealtime) continue;
+        rawTotal++;
+        const s = Number(frame.seqNo);
+        const isOOO = s < rawMaxSeen;
+        if (isOOO) rawOOO++;
+        else rawMaxSeen = s;
+
+        const li = document.createElement('li');
+        li.className = isOOO ? 'ooo' : '';
+        li.textContent = `arrival#${rawTotal} seqNo=${s} ${isOOO ? '[OUT-OF-ORDER]' : ''}`;
+        if (rawUl.children.length < 150) rawUl.appendChild(li);
+        document.getElementById('raw-count').textContent = String(rawTotal);
+
+        await coord.enqueueMessage('G:101', frame);
+      }
+
+      // Wait for gap recovery if any dropped frames existed
+      const waitEnd = Date.now() + 5000;
+      while (conv.continuousSeqNo < maxSeq && Date.now() < waitEnd) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      await new Promise((r) => setTimeout(r, 100));
+      observer.disconnect();
+
+      const domSeqs = Array.from(chatUl.querySelectorAll('.msg-row')).map((el) => Number(el.dataset.seqno));
+      let finalDomInversions = 0;
+      for (let i = 1; i < domSeqs.length; i++) {
+        if (domSeqs[i] <= domSeqs[i - 1]) finalDomInversions++;
+      }
+      const uniqueDom = new Set(domSeqs).size;
+
+      const result = {
+        totalUniqueMessages: bySeq.size,
+        rawArrivalTotal: rawTotal,
+        rawArrivalOutOfOrder: rawOOO,
+        rawArrivalOutOfOrderRate: rawTotal > 0 ? +(rawOOO / rawTotal).toFixed(6) : 0,
+        liveDomAppends,
+        liveDomInversions,
+        finalDomRows: domSeqs.length,
+        uniqueDomSeqs: uniqueDom,
+        domDuplicateCount: domSeqs.length - uniqueDom,
+        domDisplayOutOfOrder: finalDomInversions,
+        domDisplayOutOfOrderRate: domSeqs.length > 0 ? +(finalDomInversions / domSeqs.length).toFixed(6) : 0,
+        duplicatesCaughtByCoordinator: dupCaught,
+        strictlyContinuousAndMonotonic:
+          finalDomInversions === 0 && liveDomInversions === 0 && uniqueDom === bySeq.size && domSeqs[0] === minSeq && domSeqs[domSeqs.length - 1] === maxSeq,
+      };
+      document.getElementById('summary').textContent = JSON.stringify(result, null, 2);
+      return result;
+    };
+  </script>
+</body>
+</html>

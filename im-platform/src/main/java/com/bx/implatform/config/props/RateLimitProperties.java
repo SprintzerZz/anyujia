@@ -20,6 +20,12 @@ public class RateLimitProperties {
 
     private Rule friendAdd = new Rule(20, 3600);
 
+    private Rule messageSync = new Rule(30, 10);
+
+    private Rule groupSync = new Rule(200, 10);
+
+    private Rule messageTail = new Rule(30, 10);
+
     @Data
     public static class Rule {
 

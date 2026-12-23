@@ -2,6 +2,7 @@ package com.bx.implatform.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
+import com.bx.implatform.bench.BenchRuntimeConfig;
 import com.bx.implatform.contant.Constant;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.entity.PrivateMessage;
@@ -136,6 +137,41 @@ public class PrivateMessageBatchStore {
         return message;
     }
 
+    /** 是否仍有尚未刷盘的私聊暂存消息，供缺口补拉在无暂存时跳过分布式锁和刷盘开销。 */
+    public boolean hasPending() {
+        Long count = redis.opsForZSet().zCard(RedisKey.IM_PRIVATE_MESSAGE_PENDING_IDS);
+        return count != null && count > 0;
+    }
+
+    public Long getSeqValue(String seqKey) {
+        String val = redis.opsForValue().get(seqKey);
+        return parseLong(val);
+    }
+
+    public List<Long> multiGetSeqValues(List<String> seqKeys) {
+        if (seqKeys == null || seqKeys.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> values = redis.opsForValue().multiGet(seqKeys);
+        List<Long> result = new ArrayList<>(seqKeys.size());
+        for (int i = 0; i < seqKeys.size(); i++) {
+            String raw = (values != null && i < values.size()) ? values.get(i) : null;
+            result.add(parseLong(raw));
+        }
+        return result;
+    }
+
+    private Long parseLong(String raw) {
+        if (StrUtil.isBlank(raw)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** Returns false when the writer already committed and removed the staged record. */
     public boolean updatePendingStatus(Long id, Integer status) {
         RLock lock = redisson.getLock(RedisKey.IM_LOCK_PRIVATE_MESSAGE_BATCH);
@@ -155,6 +191,9 @@ public class PrivateMessageBatchStore {
 
     @Scheduled(fixedDelay = 100)
     public void flush() {
+        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdBatchFlush) {
+            return;
+        }
         RLock lock = redisson.getLock(RedisKey.IM_LOCK_PRIVATE_MESSAGE_BATCH);
         long deadline = System.currentTimeMillis() + FLUSH_BUDGET_MILLIS;
         // 每批之间释放锁，让回执、撤回等操作有机会插入
@@ -336,10 +375,25 @@ public class PrivateMessageBatchStore {
                     message.setStatus(MessageStatus.READED.code());
                 }
             }
+            if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdFlushBeforeInsertMs > 0) {
+                sleepQuietly(BenchRuntimeConfig.holdFlushBeforeInsertMs);
+            }
             insertBatch(messages);
+            if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdFlushBeforeAckMs > 0) {
+                sleepQuietly(BenchRuntimeConfig.holdFlushBeforeAckMs);
+            }
             redis.execute(ACK, List.of(RedisKey.IM_PRIVATE_MESSAGE_PENDING,
                     RedisKey.IM_PRIVATE_MESSAGE_PENDING_IDS), ids.toArray());
+            BenchRuntimeConfig.recordPrivateBatch(messages.size());
             return messages.size();
+    }
+
+    private void sleepQuietly(int ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void insertBatch(List<PrivateMessage> messages) {

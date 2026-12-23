@@ -1,0 +1,135 @@
+{
+  "scenario": "S5_valid_gap_and_async_consistency",
+  "illegalSkipCount": 0,
+  "details": {
+    "sub1_mid_join": {
+      "inviteCode": 200,
+      "preSeq": 0,
+      "postSeq": 7,
+      "syncStartSeqNo": 7,
+      "confirmed": true,
+      "skipRanges": [
+        {
+          "start": 1,
+          "end": 6
+        }
+      ],
+      "returnedSeqs": [
+        7
+      ],
+      "coordContinuousSeqNo": 7,
+      "noPermanentBlock": true
+    },
+    "sub2_quit_rejoin": {
+      "quitCode": 200,
+      "rejoinCode": 500,
+      "duringQuitSeqs": [
+        9,
+        10,
+        11
+      ],
+      "afterRejoinSeq": 12,
+      "syncStartSeqNo": 7,
+      "confirmed": true,
+      "skipRanges": [],
+      "returnedSeqs": [
+        8
+      ]
+    },
+    "sub4_recall_before_original": {
+      "origSeqNo": 1,
+      "recallCode": 200,
+      "coordContinuousSeqNo": 1,
+      "syncReturnedStatus": 2,
+      "syncSkipRanges": [],
+      "ok": true
+    },
+    "sub5_delete_chat": {
+      "deleteCode": 200,
+      "afterDelSeqNo": 4,
+      "syncStartSeqNo": 4,
+      "confirmed": true,
+      "skipRanges": [
+        {
+          "start": 1,
+          "end": 3
+        }
+      ],
+      "returnedSeqs": [
+        4
+      ]
+    },
+    "sub6_redis_staged_unpersisted": {
+      "stagedSeqs": [
+        13,
+        14
+      ],
+      "duringHold": {
+        "confirmed": true,
+        "skipRanges": [],
+        "returnedCount": 2,
+        "illegalSkip": false
+      },
+      "afterRelease": {
+        "confirmed": true,
+        "returnedSeqs": [
+          13,
+          14
+        ]
+      }
+    },
+    "sub7_inflight_flush_window": {
+      "inflightSeq": 15,
+      "midWindow": {
+        "confirmed": true,
+        "skipRanges": [],
+        "returnedSeqs": [
+          15
+        ],
+        "illegalSkip": false
+      },
+      "postFlush": {
+        "confirmed": true,
+        "returnedSeqs": [
+          15
+        ]
+      }
+    },
+    "sub8_flush_pending_failure": {
+      "seqNo": 16,
+      "duringFault": {
+        "status": 200,
+        "confirmed": false,
+        "skipRanges": [],
+        "illegalSkip": false
+      },
+      "afterRecovery": {
+        "confirmed": true,
+        "returnedSeqs": [
+          16
+        ]
+      }
+    },
+    "sub9_redis_failure": {
+      "duringFault": {
+        "status": 200,
+        "code": 500,
+        "illegalSkip": false
+      },
+      "afterRecovery": {
+        "confirmed": true,
+        "returnedSeqs": [
+          16
+        ]
+      }
+    },
+    "sub10_transient_db_error_recovery": {
+      "targetSeqNo": 16,
+      "syncCalls": 5,
+      "syncErrorsBeforeRecovery": 4,
+      "recovered": true,
+      "finalContinuousSeqNo": 16
+    }
+  },
+  "timestamp": "2026-12-22T12:14:49.539Z"
+}

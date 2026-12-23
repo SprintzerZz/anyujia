@@ -179,4 +179,18 @@ class GroupMessageBatchStoreTest {
         assertNull(store.findMinPendingId());
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
+
+    @Test
+    void hasPendingAndSeqValues_readsRedisDirectly() {
+        when(zSetOps.zCard(RedisKey.IM_GROUP_MESSAGE_PENDING_IDS)).thenReturn(2L).thenReturn(0L);
+        when(valueOps.get("im:message:group:max_seq:10")).thenReturn("120");
+        when(valueOps.multiGet(List.of("im:message:group:max_seq:10", "im:message:group:max_seq:11")))
+                .thenReturn(java.util.Arrays.asList("120", null));
+
+        assertTrue(store.hasPending());
+        assertFalse(store.hasPending());
+        assertEquals(120L, store.getSeqValue("im:message:group:max_seq:10"));
+        assertEquals(java.util.Arrays.asList(120L, null),
+                store.multiGetSeqValues(List.of("im:message:group:max_seq:10", "im:message:group:max_seq:11")));
+    }
 }

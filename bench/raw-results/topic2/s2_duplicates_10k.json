@@ -1,0 +1,62 @@
+{
+  "scenario": "S2_duplicate_idempotency",
+  "runs": [
+    {
+      "ratio": 0.01,
+      "sent": 2500,
+      "injectedDups": 254,
+      "committedTotal": 2500,
+      "uniqueSeqCount": 2500,
+      "uniqueIdCount": 2500,
+      "dupDisplayCount": 0,
+      "dupDisplayRate": 0,
+      "duplicateCallbacksCaught": 244,
+      "senderEchoRaceTests": 2500,
+      "senderUniqueCommitted": 2500,
+      "finalOutOfOrder": 0
+    },
+    {
+      "ratio": 0.05,
+      "sent": 2500,
+      "injectedDups": 508,
+      "committedTotal": 2500,
+      "uniqueSeqCount": 2500,
+      "uniqueIdCount": 2500,
+      "dupDisplayCount": 0,
+      "dupDisplayRate": 0,
+      "duplicateCallbacksCaught": 446,
+      "senderEchoRaceTests": 2500,
+      "senderUniqueCommitted": 2500,
+      "finalOutOfOrder": 0
+    },
+    {
+      "ratio": 0.1,
+      "sent": 2500,
+      "injectedDups": 801,
+      "committedTotal": 2500,
+      "uniqueSeqCount": 2500,
+      "uniqueIdCount": 2500,
+      "dupDisplayCount": 0,
+      "dupDisplayRate": 0,
+      "duplicateCallbacksCaught": 657,
+      "senderEchoRaceTests": 2500,
+      "senderUniqueCommitted": 2500,
+      "finalOutOfOrder": 0
+    },
+    {
+      "ratio": 0.3,
+      "sent": 2500,
+      "injectedDups": 2255,
+      "committedTotal": 2500,
+      "uniqueSeqCount": 2500,
+      "uniqueIdCount": 2500,
+      "dupDisplayCount": 0,
+      "dupDisplayRate": 0,
+      "duplicateCallbacksCaught": 1766,
+      "senderEchoRaceTests": 2500,
+      "senderUniqueCommitted": 2500,
+      "finalOutOfOrder": 0
+    }
+  ],
+  "timestamp": "2026-12-22T12:10:57.597Z"
+}

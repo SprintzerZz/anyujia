@@ -1,0 +1,48 @@
+{
+  "scenario": "S7_continuous_sync_failures",
+  "results": {
+    "http500_backoff_and_exhaustion": {
+      "scheduledDelaysMs": [
+        550,
+        750,
+        1250,
+        2250,
+        4250,
+        8250,
+        15250,
+        550
+      ],
+      "initialWaitInRange300_800": true,
+      "callsBeforeExhaust": 7,
+      "retryCountAfterExhaust": 7,
+      "cappedAtMaxRetry6": true,
+      "recoveredAfterReconnect": true
+    },
+    "http429": {
+      "syncCalls": 3,
+      "errsDuringFault": 2,
+      "recoveredAfterClear": true
+    },
+    "timeout_delay": {
+      "syncCalls": 1,
+      "errsDuringFault": 0,
+      "recoveredAfterClear": true
+    },
+    "confirmed_false": {
+      "syncCalls": 1,
+      "errsDuringFault": 0,
+      "recoveredAfterClear": true
+    },
+    "redis_error": {
+      "syncCalls": 3,
+      "errsDuringFault": 2,
+      "recoveredAfterClear": true
+    },
+    "concurrency_and_single_flight": {
+      "peakGlobalConcurrentPulls": 3,
+      "globalLimitRespected": true,
+      "singleFlightViolations": 0
+    }
+  },
+  "timestamp": "2026-12-22T12:11:10.791Z"
+}

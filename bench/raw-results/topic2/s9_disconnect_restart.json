@@ -1,0 +1,63 @@
+{
+  "scenario": "S9_disconnect_and_restart",
+  "cases": [
+    {
+      "type": "disconnect_1s_cross_node",
+      "dropSec": 1,
+      "sentTotal": 13,
+      "recovered": true,
+      "recoverMs": 161.84,
+      "uniqueCommitted": 13,
+      "dupCommitted": 0,
+      "outOfOrder": 0,
+      "finalMaxMessageId": 10145,
+      "finalContinuousSeqNo": 13
+    },
+    {
+      "type": "disconnect_5s_cross_node",
+      "dropSec": 5,
+      "sentTotal": 13,
+      "recovered": true,
+      "recoverMs": 159.71,
+      "uniqueCommitted": 13,
+      "dupCommitted": 0,
+      "outOfOrder": 0,
+      "finalMaxMessageId": 10158,
+      "finalContinuousSeqNo": 26
+    },
+    {
+      "type": "disconnect_30s_cross_node",
+      "dropSec": 30,
+      "sentTotal": 33,
+      "recovered": true,
+      "recoverMs": 161.32,
+      "uniqueCommitted": 33,
+      "dupCommitted": 0,
+      "outOfOrder": 0,
+      "finalMaxMessageId": 10191,
+      "finalContinuousSeqNo": 59
+    },
+    {
+      "type": "client_restart_mid_gap",
+      "persistedBeforeCrash": {
+        "targetId": 11,
+        "type": "PRIVATE",
+        "continuousSeqNo": 61,
+        "maxSeqNo": 65,
+        "maxMessageId": 10193
+      },
+      "recovered": true,
+      "recoverMs": 101.07,
+      "recoveredSeqsAfterRestart": [
+        62,
+        63,
+        64,
+        65
+      ],
+      "finalContinuousSeqNo": 65,
+      "finalMaxMessageId": 10197,
+      "outOfOrder": 0
+    }
+  ],
+  "timestamp": "2026-12-22T12:11:50.370Z"
+}

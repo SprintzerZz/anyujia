@@ -10,6 +10,11 @@ export interface ApiResponse<T = unknown> {
   data: T;
 }
 
+export interface RequestConfig extends AxiosRequestConfig {
+  /** 静默模式：后台同步/补拉失败或触发限流时不弹全局错误提示 */
+  silent?: boolean;
+}
+
 const service: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_APP_BASE_API,
   timeout: 30_000
@@ -60,52 +65,63 @@ service.interceptors.response.use(
         return Promise.reject(response.data);
       }
     }
-    ElMessage({
-      message,
-      type: 'error',
-      duration: 1500,
-      customClass: 'element-error-message-zindex'
-    });
+    if (!(response.config as RequestConfig)?.silent) {
+      ElMessage({
+        message,
+        type: 'error',
+        duration: 1500,
+        customClass: 'element-error-message-zindex'
+      });
+    }
     return Promise.reject(response.data);
   },
-  (error: { response?: { status?: number; data?: string } }) => {
+  (error: { config?: RequestConfig; response?: { status?: number; data?: string } }) => {
     const status = error.response?.status;
+    const silent = Boolean(error.config?.silent);
     switch (status) {
       case 400:
-        ElMessage({
-          message: error.response?.data || '服务器出了点小差，请稍后再试',
-          type: 'error',
-          duration: 1500,
-          customClass: 'element-error-message-zindex'
-        });
+        if (!silent) {
+          ElMessage({
+            message: error.response?.data || '服务器出了点小差，请稍后再试',
+            type: 'error',
+            duration: 1500,
+            customClass: 'element-error-message-zindex'
+          });
+        }
         break;
       case 401:
         exit();
         break;
       case 405:
-        ElMessage({
-          message: 'http请求方式有误',
-          type: 'error',
-          duration: 1500,
-          customClass: 'element-error-message-zindex'
-        });
+        if (!silent) {
+          ElMessage({
+            message: 'http请求方式有误',
+            type: 'error',
+            duration: 1500,
+            customClass: 'element-error-message-zindex'
+          });
+        }
         break;
       case 404:
       case 500:
-        ElMessage({
-          message: '服务器出了点小差，请稍后再试',
-          type: 'error',
-          duration: 1500,
-          customClass: 'element-error-message-zindex'
-        });
+        if (!silent) {
+          ElMessage({
+            message: '服务器出了点小差，请稍后再试',
+            type: 'error',
+            duration: 1500,
+            customClass: 'element-error-message-zindex'
+          });
+        }
         break;
       case 501:
-        ElMessage({
-          message: '服务器不支持当前请求所需要的某个功能',
-          type: 'error',
-          duration: 1500,
-          customClass: 'element-error-message-zindex'
-        });
+        if (!silent) {
+          ElMessage({
+            message: '服务器不支持当前请求所需要的某个功能',
+            type: 'error',
+            duration: 1500,
+            customClass: 'element-error-message-zindex'
+          });
+        }
         break;
       default:
         break;
@@ -123,7 +139,7 @@ const exit = (): Promise<never> => {
 };
 
 /** 统一请求：拦截器已解包 Result.data，泛型 T 即业务数据类型 */
-const request = <T = unknown>(config: AxiosRequestConfig): Promise<T> => {
+const request = <T = unknown>(config: RequestConfig): Promise<T> => {
   return service(config) as Promise<T>;
 };
 

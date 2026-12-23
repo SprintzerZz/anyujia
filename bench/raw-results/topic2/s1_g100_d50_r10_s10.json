@@ -1,0 +1,46 @@
+{
+  "scenario": "S1_multi_instance_ooo",
+  "params": {
+    "gid": 101,
+    "groupSize": 100,
+    "connectedClients": 100,
+    "senders": 10,
+    "count": 2000,
+    "delayMax": 50,
+    "delayRatio": 0.1
+  },
+  "baseSeq": 10000,
+  "targetMaxSeq": 12000,
+  "sentOK": 2000,
+  "sendFail": 0,
+  "sendQps": 310.99,
+  "httpLatency": {
+    "count": 2000,
+    "avg_ms": 32.055,
+    "p50_ms": 29.672,
+    "p95_ms": 54.386,
+    "p99_ms": 77.334,
+    "max_ms": 93.024
+  },
+  "rawArrivalTotal": 198000,
+  "rawArrivalOutOfOrder": 80662,
+  "rawArrivalOutOfOrderRate": 0.407384,
+  "finalCommitTotal": 200000,
+  "finalCommitOutOfOrder": 0,
+  "finalCommitOutOfOrderRate": 0,
+  "fullyRecoveredClients": 100,
+  "recoverySuccessRate": 1,
+  "reorderWaitLatency": {
+    "count": 198000,
+    "avg_ms": 10.772,
+    "p50_ms": 3,
+    "p95_ms": 41,
+    "p99_ms": 52,
+    "max_ms": 72
+  },
+  "avgBufferLen": 3.561,
+  "maxBufferLen": 21,
+  "totalSyncCalls": 0,
+  "validOutOfOrderProduced": true,
+  "timestamp": "2026-12-22T12:06:02.896Z"
+}

@@ -1,0 +1,171 @@
+{
+  "scenario": "S3_mid_stream_drop_recovery",
+  "cases": [
+    {
+      "type": "random_drop",
+      "dropRatio": 0.01,
+      "groupSize": 100,
+      "sent": 500,
+      "droppedWsFrames": 474,
+      "recoveredDrops": 474,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 474,
+        "avg_ms": 537.755,
+        "p50_ms": 539,
+        "p95_ms": 793,
+        "p99_ms": 829,
+        "max_ms": 835
+      },
+      "avgSyncCallsPerClient": 4.11,
+      "totalSyncCalls": 411,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "random_drop",
+      "dropRatio": 0.05,
+      "groupSize": 100,
+      "sent": 500,
+      "droppedWsFrames": 2469,
+      "recoveredDrops": 2469,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 2469,
+        "avg_ms": 447.123,
+        "p50_ms": 452,
+        "p95_ms": 780,
+        "p99_ms": 822,
+        "max_ms": 876
+      },
+      "avgSyncCallsPerClient": 11.83,
+      "totalSyncCalls": 1183,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "random_drop",
+      "dropRatio": 0.1,
+      "groupSize": 100,
+      "sent": 500,
+      "droppedWsFrames": 4903,
+      "recoveredDrops": 4903,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 4903,
+        "avg_ms": 396.88,
+        "p50_ms": 389,
+        "p95_ms": 754,
+        "p99_ms": 812,
+        "max_ms": 859
+      },
+      "avgSyncCallsPerClient": 15.25,
+      "totalSyncCalls": 1525,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "consecutive_drop",
+      "consecutiveDropSize": 1,
+      "clients": 20,
+      "droppedWsFrames": 19,
+      "recoveredDrops": 19,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 19,
+        "avg_ms": 426.789,
+        "p50_ms": 427,
+        "p95_ms": 515,
+        "p99_ms": 515,
+        "max_ms": 518
+      },
+      "avgSyncCallsPerClient": 0.95,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "consecutive_drop",
+      "consecutiveDropSize": 5,
+      "clients": 20,
+      "droppedWsFrames": 95,
+      "recoveredDrops": 95,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 20,
+        "avg_ms": 499.15,
+        "p50_ms": 482,
+        "p95_ms": 574,
+        "p99_ms": 574,
+        "max_ms": 596
+      },
+      "avgSyncCallsPerClient": 1,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "consecutive_drop",
+      "consecutiveDropSize": 20,
+      "clients": 20,
+      "droppedWsFrames": 380,
+      "recoveredDrops": 380,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 20,
+        "avg_ms": 787.25,
+        "p50_ms": 822,
+        "p95_ms": 937,
+        "p99_ms": 937,
+        "max_ms": 947
+      },
+      "avgSyncCallsPerClient": 1.1,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "consecutive_drop",
+      "consecutiveDropSize": 100,
+      "clients": 20,
+      "droppedWsFrames": 1900,
+      "recoveredDrops": 1900,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 20,
+        "avg_ms": 2672.35,
+        "p50_ms": 2714,
+        "p95_ms": 2778,
+        "p99_ms": 2778,
+        "max_ms": 2821
+      },
+      "avgSyncCallsPerClient": 2.65,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "consecutive_drop",
+      "consecutiveDropSize": 200,
+      "clients": 20,
+      "droppedWsFrames": 3800,
+      "recoveredDrops": 3800,
+      "unrecoveredDrops": 0,
+      "recoverySuccessRate": 1,
+      "recoveryLatency": {
+        "count": 20,
+        "avg_ms": 5016.6,
+        "p50_ms": 5053,
+        "p95_ms": 5129,
+        "p99_ms": 5129,
+        "max_ms": 5137
+      },
+      "avgSyncCallsPerClient": 4.95,
+      "recoveryMechanism": "group_sync_pull"
+    },
+    {
+      "type": "private_ack_resend",
+      "sentSeqNo": 1,
+      "recoveredByAckResend": true,
+      "ackResendLatencyMs": 58,
+      "recoveryMechanism": "delivery_ack_timeout_resend"
+    }
+  ],
+  "timestamp": "2026-12-22T12:15:43.399Z"
+}

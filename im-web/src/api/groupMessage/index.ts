@@ -1,5 +1,13 @@
 import request from '@/utils/request';
-import type { ChatDeleteDTO, GroupMessageDTO, GroupMessageHistoryDTO, GroupMessageVO, MessageDeleteDTO } from './types';
+import type { MessageSyncResult } from '@/types';
+import type {
+  ChatDeleteDTO,
+  GroupMessageDTO,
+  GroupMessageHistoryDTO,
+  GroupMessageSyncDTO,
+  GroupMessageVO,
+  MessageDeleteDTO
+} from './types';
 
 /** 发送群聊消息 */
 export const sendGroupMessage = (data: GroupMessageDTO) => {
@@ -51,4 +59,14 @@ export const deleteGroupChat = (data: ChatDeleteDTO) => {
 /** 查询历史消息 */
 export const historyGroupMessage = (data: GroupMessageHistoryDTO) => {
   return request<GroupMessageVO[]>({ url: '/message/group/history', method: 'post', data });
+};
+
+/** 缺口补拉与合法缺口确认 */
+export const syncGroupMessage = (data: GroupMessageSyncDTO, silent = true) => {
+  return request<MessageSyncResult<GroupMessageVO>>({
+    url: '/message/group/sync',
+    method: 'post',
+    data,
+    silent
+  });
 };

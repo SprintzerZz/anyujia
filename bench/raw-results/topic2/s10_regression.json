@@ -1,0 +1,74 @@
+{
+  "scenario": "S10_ordering_overhead_regression",
+  "baseline": {
+    "mode": "legacy_direct_push",
+    "sentOK": 3000,
+    "sendQps": 647.81,
+    "recvThroughput": 62771.97,
+    "commitThroughput": 62771.97,
+    "httpLatency": {
+      "count": 3000,
+      "avg_ms": 30.768,
+      "p50_ms": 28.575,
+      "p95_ms": 44.646,
+      "p99_ms": 79.978,
+      "max_ms": 197.134
+    },
+    "e2eLatency": {
+      "count": 297000,
+      "avg_ms": 32.713,
+      "p50_ms": 26,
+      "p95_ms": 91,
+      "p99_ms": 148,
+      "max_ms": 317
+    },
+    "clientReorderOverheadLatency": {
+      "count": 0,
+      "avg_ms": 0,
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "p99_ms": 0,
+      "max_ms": 0
+    },
+    "rawOutOfOrder": 156176,
+    "finalOutOfOrder": 156176,
+    "clientCpuMs": 3119.3,
+    "clientHeapDeltaMB": 36.55
+  },
+  "ordered": {
+    "mode": "p0_p1_reorder_coordinator",
+    "sentOK": 3000,
+    "sendQps": 796.79,
+    "recvThroughput": 76834.87,
+    "commitThroughput": 77610.98,
+    "httpLatency": {
+      "count": 3000,
+      "avg_ms": 25.018,
+      "p50_ms": 24.244,
+      "p95_ms": 34.67,
+      "p99_ms": 43.25,
+      "max_ms": 53.064
+    },
+    "e2eLatency": {
+      "count": 300000,
+      "avg_ms": 22.865,
+      "p50_ms": 23,
+      "p95_ms": 36,
+      "p99_ms": 46,
+      "max_ms": 59
+    },
+    "clientReorderOverheadLatency": {
+      "count": 297000,
+      "avg_ms": 2.137,
+      "p50_ms": 0,
+      "p95_ms": 9,
+      "p99_ms": 13,
+      "max_ms": 38
+    },
+    "rawOutOfOrder": 162615,
+    "finalOutOfOrder": 0,
+    "clientCpuMs": 3210.8,
+    "clientHeapDeltaMB": 154.74
+  },
+  "timestamp": "2026-12-22T12:13:20.089Z"
+}

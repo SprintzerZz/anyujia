@@ -84,11 +84,15 @@ const request = (options) => {
 					}
 					return resolve(request(options));
 				}
-				toast(res.data.message);
+				if (!options.silent) {
+					toast(res.data.message);
+				}
 				return reject(res.data);
 			},
 			fail(error) {
-				toast("网络似乎有点不给力哟");
+				if (!options.silent) {
+					toast("网络似乎有点不给力哟");
+				}
 				return reject(error);
 			}
 		});

@@ -3,11 +3,13 @@ package com.bx.implatform.controller;
 import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.GroupMessageDTO;
 import com.bx.implatform.dto.GroupMessageHistoryDTO;
+import com.bx.implatform.dto.GroupMessageSyncDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.result.Result;
 import com.bx.implatform.result.ResultUtils;
 import com.bx.implatform.service.GroupMessageService;
 import com.bx.implatform.vo.GroupMessageVO;
+import com.bx.implatform.vo.MessageSyncVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -78,6 +80,12 @@ public class GroupMessageController {
     @Operation(summary = "查询历史消息", description = "查询历史消息")
     public Result loadHistoryMessage(@Valid @RequestBody GroupMessageHistoryDTO dto) {
         return ResultUtils.success(groupMessageService.loadHistoryMessage(dto));
+    }
+
+    @PostMapping("/sync")
+    @Operation(summary = "缺口补拉与合法缺口确认", description = "按序号范围补拉群聊消息，返回可见消息、可跳过区间和同步起点")
+    public Result<MessageSyncVO<GroupMessageVO>> syncMessages(@Valid @RequestBody GroupMessageSyncDTO dto) {
+        return ResultUtils.success(groupMessageService.syncMessages(dto));
     }
 }
 

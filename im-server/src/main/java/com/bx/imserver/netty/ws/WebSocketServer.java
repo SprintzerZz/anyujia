@@ -46,6 +46,18 @@ public class WebSocketServer implements IMServer {
     @Value("${websocket.extra-ports:}")
     private String extraPorts;
 
+    /** 对照实验开关（默认 true 使用 Epoll；设为 false 时强制回退 NIO） */
+    @Value("${websocket.use-epoll:true}")
+    private boolean useEpollConfig = true;
+
+    /** 对照实验开关（默认 true 复用 @Sharable 编解码与处理器；设为 false 时按连接新建） */
+    @Value("${websocket.share-codec:true}")
+    private boolean shareCodec = true;
+
+    /** 对照实验开关（默认 false 复用全局 ObjectMapper；设为 true 时还原每帧 new ObjectMapper） */
+    @Value("${websocket.fresh-mapper-per-frame:false}")
+    private boolean freshMapperPerFrame = false;
+
     private volatile boolean ready = false;
 
     private EventLoopGroup bossGroup;
@@ -63,8 +75,9 @@ public class WebSocketServer implements IMServer {
 
     @Override
     public void start() {
+        com.bx.imserver.netty.EncodedSendInfo.FRESH_MAPPER_PER_FRAME = freshMapperPerFrame;
         ServerBootstrap bootstrap = new ServerBootstrap();
-        boolean useEpoll = Epoll.isAvailable();
+        boolean useEpoll = useEpollConfig && Epoll.isAvailable();
         bossGroup = useEpoll ? new EpollEventLoopGroup(1) : new NioEventLoopGroup(1);
         workGroup = useEpoll ? new EpollEventLoopGroup() : new NioEventLoopGroup();
         // 设置为主从线程模型，Linux 下优先使用原生 Epoll 传输，其余环境回退 NIO
@@ -75,15 +88,21 @@ public class WebSocketServer implements IMServer {
                     // 添加处理的Handler，通常包括消息编解码、业务处理，也可以是日志、权限、过滤等
                     @Override
                     protected void initChannel(Channel ch) {
-                        // 获取职责链；无状态编解码器与业务处理器复用 @Sharable 单例，避免海量连接下的重复分配
+                        // 获取职责链；无状态编解码器与业务处理器默认复用 @Sharable 单例，避免海量连接下的重复分配
                         ChannelPipeline pipeline = ch.pipeline();
                         pipeline.addLast(new IdleStateHandler(60, 0, 0, TimeUnit.SECONDS));
                         pipeline.addLast("http-codec", new HttpServerCodec());
                         pipeline.addLast("aggregator", new HttpObjectAggregator(65535));
                         pipeline.addLast(new WebSocketServerProtocolHandler("/im"));
-                        pipeline.addLast("encode", messageProtocolEncoder);
-                        pipeline.addLast("decode", messageProtocolDecoder);
-                        pipeline.addLast("handler", imChannelHandler);
+                        if (shareCodec) {
+                            pipeline.addLast("encode", messageProtocolEncoder);
+                            pipeline.addLast("decode", messageProtocolDecoder);
+                            pipeline.addLast("handler", imChannelHandler);
+                        } else {
+                            pipeline.addLast("encode", new MessageProtocolEncoder());
+                            pipeline.addLast("decode", new MessageProtocolDecoder());
+                            pipeline.addLast("handler", new IMChannelHandler());
+                        }
                     }
                 })
                 // bootstrap 还可以设置TCP参数，根据需要可以分别设置主线程池和从线程池参数，来优化服务端性能。

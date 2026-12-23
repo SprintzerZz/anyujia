@@ -4,10 +4,12 @@ import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.dto.PrivateMessageDTO;
 import com.bx.implatform.dto.PrivateMessageHistoryDTO;
+import com.bx.implatform.dto.PrivateMessageSyncDTO;
 import com.bx.implatform.result.Result;
 import com.bx.implatform.result.ResultUtils;
 import com.bx.implatform.service.PrivateMessageService;
 import com.bx.implatform.session.SessionContext;
+import com.bx.implatform.vo.MessageSyncVO;
 import com.bx.implatform.vo.PrivateMessageVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -79,6 +81,12 @@ public class PrivateMessageController {
     @Operation(summary = "查询历史消息", description = "查询历史消息")
     public Result loadHistoryMessage(@Valid @RequestBody PrivateMessageHistoryDTO dto) {
         return ResultUtils.success(privateMessageService.loadHistoryMessage(dto));
+    }
+
+    @PostMapping("/sync")
+    @Operation(summary = "缺口补拉与合法缺口确认", description = "按序号范围补拉私聊消息，返回可见消息、可跳过区间和同步起点")
+    public Result<MessageSyncVO<PrivateMessageVO>> syncMessages(@Valid @RequestBody PrivateMessageSyncDTO dto) {
+        return ResultUtils.success(privateMessageService.syncMessages(dto));
     }
 
 }

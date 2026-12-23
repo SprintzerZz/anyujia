@@ -5,10 +5,86 @@ import * as messageUtil from '@/common/messageUtil.js';
 import { getDB } from '@/db/index.js';
 import nextSnowflakeId from '@/common/snowflake.js';
 import http from '@/common/request.js'
+import {
+	MessageReorderCoordinator,
+	compareMessages,
+	findSkipRange,
+	mergeSkipRanges,
+	normalizeContinuousSeqNo
+} from '@/common/messageReorder.js';
 import pinia from './index.js'
 import useUserStore from './userStore.js';
 import useFriendStore from './friendStore.js';
 import useGroupStore from './groupStore.js';
+
+// 非响应式运行态：避免 Vue Proxy 包装 Map/Promise/Timer
+const historySkipRangeMap = new Map();
+let coordinatorInstance = null;
+let onCommittedAudioHook = null;
+
+function ensureCoordinator(store) {
+	if (coordinatorInstance) {
+		return coordinatorInstance;
+	}
+	coordinatorInstance = new MessageReorderCoordinator({
+		getConversation: (convKey) => store.conversationMap.get(convKey),
+		buildConvKey: (type, targetId) => getDB().buildConversationKey(type, targetId),
+		onSaveConversation: async (conv) => {
+			await getDB().saveConversation(toRaw(conv));
+		},
+		onCommitBatch: (convKey, entries) => store._applyCommittedBatch(convKey, entries),
+		onDuplicateMessage: (convKey, message) => store._handleDuplicateMessage(convKey, message),
+		onMatchLocalSending: (convKey, message) => store._matchAndConfirmLocalSending(convKey, message),
+		fetchSync: async (conv, params) => {
+			const userId = useUserStore(pinia).userInfo.id;
+			const isPrivate = conv.type == CONVERSATION_TYPE.PRIVATE;
+			const res = await http({
+				url: isPrivate ? '/message/private/sync' : '/message/group/sync',
+				method: 'post',
+				silent: true,
+				data: isPrivate
+					? {
+						friendId: conv.targetId,
+						fromSeqNo: params.fromSeqNo,
+						toSeqNo: params.toSeqNo,
+						limit: params.limit,
+						includeBaseline: params.includeBaseline
+					}
+					: {
+						groupId: conv.targetId,
+						fromSeqNo: params.fromSeqNo,
+						toSeqNo: params.toSeqNo,
+						limit: params.limit,
+						includeBaseline: params.includeBaseline
+					}
+			});
+			const list = (res && res.messages) || [];
+			list.forEach(m => {
+				m.convKey = conv.key;
+				m.selfSend = m.sendId == userId;
+			});
+			return {
+				messages: list,
+				skipRanges: (res && res.skipRanges) || [],
+				syncStartSeqNo: res ? res.syncStartSeqNo : null,
+				serverMaxSeqNo: Number((res && res.serverMaxSeqNo) || 0),
+				hasMore: Boolean(res && res.hasMore),
+				nextSeqNo: res ? res.nextSeqNo : undefined,
+				confirmed: !res || res.confirmed !== false
+			};
+		},
+		fetchTails: (friendIds, groupIds) => http({
+			url: '/message/sync/tail',
+			method: 'post',
+			silent: true,
+			data: { friendIds, groupIds }
+		}),
+		isPrivateConv: (conv) => conv.type == CONVERSATION_TYPE.PRIVATE,
+		isGroupConv: (conv) => conv.type == CONVERSATION_TYPE.GROUP
+	});
+	return coordinatorInstance;
+}
+
 export default defineStore('chatStore', {
 	state: () => {
 		return {
@@ -36,6 +112,10 @@ export default defineStore('chatStore', {
 				if (!conv.minSeqNo) {
 					conv.minSeqNo = 0;
 				}
+				if (!conv.maxSeqNo) {
+					conv.maxSeqNo = 0;
+				}
+				normalizeContinuousSeqNo(conv);
 			});
 			this.conversations = conversations;
 			this.conversationMap.clear();
@@ -46,6 +126,7 @@ export default defineStore('chatStore', {
 		append(conversations) {
 			conversations.forEach(conv => {
 				conv.draftText = ''
+				normalizeContinuousSeqNo(conv);
 				if (this.conversationMap.has(conv.key)) {
 					// 更新
 					let conversation = this.conversationMap.get(conv.key);
@@ -61,6 +142,9 @@ export default defineStore('chatStore', {
 				}
 			})
 			this.refreshDnd();
+		},
+		setOnCommittedAudioHook(hook) {
+			onCommittedAudioHook = hook;
 		},
 		setActive(convKey) {
 			const conv = this.conversationMap.get(convKey);
@@ -107,6 +191,7 @@ export default defineStore('chatStore', {
 					maxMessageId: 0, // 会话最大消息id
 					minSeqNo: 0, // 最小消息序号
 					maxSeqNo: 0, // 最大消息序号
+					continuousSeqNo: 0, // 已连续处理完成的最大序号
 					maxReadedId: 0 // 已读最大消息id
 				};
 				this.conversations.push(conv);
@@ -114,41 +199,70 @@ export default defineStore('chatStore', {
 				await getDB().saveConversation(toRaw(conv));
 			}
 		},
-		async insertMessage(convKey, m) {
-			const conv = this.conversationMap.get(convKey);
-			conv.lastContent = messageUtil.previewContent(m);
-			conv.lastSendTime = m.sendTime;
-			conv.optTime = m.sendTime;
-			// 其他成员发的消息显示发送昵称
-			conv.sendNickName = m.selfSend ? '' : m.sendNickName;
-			// 记录会话最大消息id
-			if (m.id && m.seqNo) {
-				conv.maxMessageId = Math.max(conv.maxMessageId, m.id)
-				conv.maxSeqNo = Math.max(conv.maxSeqNo, m.seqNo)
-				await getDB().saveConversation(toRaw(conv));
+		_findExistingActiveIndex(m) {
+			return this.messages.findIndex(item => {
+				if (item.type == MESSAGE_TYPE.TIP_TIME) return false;
+				if (m.localId && item.localId == m.localId) return true;
+				if (m.id && m.id > 0 && item.id == m.id) return true;
+				if (m.seqNo && m.seqNo > 0 && item.seqNo == m.seqNo && item.id && item.id > 0) return true;
+				return false;
+			});
+		},
+		_repositionActiveMessage(idx) {
+			const item = this.messages[idx];
+			if (!item || !item.id || !item.seqNo || item.type == MESSAGE_TYPE.TIP_TIME) {
+				return;
 			}
-			// 会话未读加1
-			if (!m.selfSend && m.status != MESSAGE_STATUS.READED &&
-				m.status != MESSAGE_STATUS.RECALL && m.type != MESSAGE_TYPE.TIP_TEXT) {
-				conv.unreadCount++;
-			}
-			// 是否有人@我（已读、已撤回的消息不再设置）
-			if (!m.selfSend && m.atUserIds && m.status != MESSAGE_STATUS.READED
-				&& m.status != MESSAGE_STATUS.RECALL) {
-				const userId = useUserStore(pinia).userInfo.id;
-				if (m.atUserIds.indexOf(userId) >= 0) {
-					conv.atMe = true;
-					conv.lastAtMessageId = m.id;
+			let targetIdx = idx;
+			while (targetIdx > 0) {
+				const prev = this.messages[targetIdx - 1];
+				if (prev.type == MESSAGE_TYPE.TIP_TIME) {
+					targetIdx--;
+					continue;
 				}
-				if (m.atUserIds.indexOf(-1) >= 0) {
-					conv.atAll = true;
-					conv.lastAtMessageId = m.id;
+				if (prev.id && prev.id > 0 && prev.seqNo && prev.seqNo > item.seqNo) {
+					targetIdx--;
+				} else {
+					break;
 				}
 			}
-			// 间隔大于10分钟插入时间显示
-			if (!conv.lastTimeTip || (conv.lastTimeTip < m.sendTime - 600 * 1000)) {
-				conv.lastTimeTip = m.sendTime;
-				if (this.isActive(convKey)) {
+			if (targetIdx !== idx) {
+				this.messages.splice(idx, 1);
+				this.messages.splice(targetIdx, 0, item);
+			}
+		},
+		_mergeIntoActiveMessages(convKey, conv, m) {
+			if (!this.isActive(convKey) || this.hasMoreNextMessage) {
+				return false;
+			}
+			if (m.deleted || m.status == MESSAGE_STATUS.RECALL || m.type == MESSAGE_TYPE.RECALL) {
+				return false;
+			}
+			const existingIdx = this._findExistingActiveIndex(m);
+			if (existingIdx >= 0) {
+				Object.assign(this.messages[existingIdx], m);
+				this._repositionActiveMessage(existingIdx);
+				return false;
+			}
+			const seqNo = Number(m.seqNo || 0);
+			let insertIdx = this.messages.length;
+			if (seqNo > 0 && m.id && m.id > 0) {
+				for (let i = this.messages.length - 1; i >= 0; i--) {
+					const cur = this.messages[i];
+					if (cur.type == MESSAGE_TYPE.TIP_TIME) continue;
+					const curSeq = Number(cur.seqNo || 0);
+					if (cur.id && cur.id > 0 && curSeq > 0) {
+						if (curSeq > seqNo) {
+							insertIdx = i;
+						} else {
+							break;
+						}
+					}
+				}
+			}
+			if (insertIdx === this.messages.length) {
+				if (!conv.lastTimeTip || (conv.lastTimeTip < m.sendTime - 600 * 1000)) {
+					conv.lastTimeTip = m.sendTime;
 					const timeTipMessage = {
 						convKey: conv.key,
 						localId: nextSnowflakeId(),
@@ -157,44 +271,295 @@ export default defineStore('chatStore', {
 					};
 					this.messages.push(timeTipMessage);
 				}
+				this.messages.push(m);
+			} else {
+				this.messages.splice(insertIdx, 0, m);
 			}
-			// 标记所属会话
-			m.convKey = conv.key;
-			// 如果是当前打开的会话窗口
-			if (this.isActive(convKey)) {
-				if (!this.hasMoreNextMessage) {
-					// 消息插入底部
-					this.messages.push(m);
-					this.maxSeqNo = conv.maxSeqNo;
-					// 积压数量过大时，主动释放掉一部分消息，避免消息堆积占影响渲染效率
-					if (this.isInBottom && this.messages.length > 100) {
-						await this.resetMessages(convKey)
+			const committedMax = Number(conv.continuousSeqNo || conv.maxSeqNo || 0);
+			if (committedMax > this.maxSeqNo) {
+				this.maxSeqNo = committedMax;
+			}
+			return true;
+		},
+		async _handleDuplicateMessage(convKey, m) {
+			let existing = null;
+			if (m.id && m.id > 0) {
+				existing = await getDB().findMessageById(convKey, m.id);
+			}
+			if (!existing && m.localId) {
+				existing = await getDB().findMessageByLocalId(m.localId);
+			}
+			if (!existing) {
+				return;
+			}
+			const isAlreadyRecalledTip = existing.type == MESSAGE_TYPE.TIP_TEXT && m.type != MESSAGE_TYPE.TIP_TEXT;
+			const nextStatus = Number(m.status ?? -10);
+			const curStatus = Number(existing.status ?? -10);
+			let changed = false;
+			if (!existing.id && m.id) {
+				existing.id = m.id;
+				changed = true;
+			}
+			if ((!existing.seqNo || existing.seqNo <= 0) && m.seqNo) {
+				existing.seqNo = m.seqNo;
+				changed = true;
+			}
+			if (!isAlreadyRecalledTip && nextStatus > curStatus) {
+				existing.status = m.status;
+				changed = true;
+			}
+			if (m.deleted && !existing.deleted) {
+				existing.deleted = true;
+				changed = true;
+			}
+			if (m.readedCount != null && m.readedCount > (existing.readedCount || 0)) {
+				existing.readedCount = m.readedCount;
+				changed = true;
+			}
+			if (m.receiptOk && !existing.receiptOk) {
+				existing.receiptOk = true;
+				changed = true;
+			}
+			if (changed) {
+				await getDB().saveMessage(toRaw(existing));
+				if (this.isActive(convKey)) {
+					const idx = this._findExistingActiveIndex(existing);
+					if (idx >= 0) {
+						Object.assign(this.messages[idx], existing);
 					}
 				}
-				if (!this.isInBottom) {
-					// 滚动条不在底部，需要展示新消息数量
-					this.newMessageSize++;
+			}
+		},
+		async _matchAndConfirmLocalSending(convKey, m) {
+			if (!m.localId) {
+				return false;
+			}
+			let localMsg = this.messages.find(item => item.localId == m.localId);
+			if (!localMsg) {
+				localMsg = await getDB().findMessageByLocalId(m.localId);
+			}
+			if (!localMsg || (localMsg.id && localMsg.id > 0 && localMsg.status != MESSAGE_STATUS.SENDING)) {
+				return false;
+			}
+			Object.assign(localMsg, m, { convKey, selfSend: true });
+			await getDB().saveMessage(toRaw(localMsg));
+			if (this.isActive(convKey)) {
+				const idx = this._findExistingActiveIndex(localMsg);
+				if (idx >= 0) {
+					Object.assign(this.messages[idx], localMsg);
+					this._repositionActiveMessage(idx);
 				}
 			}
-			await getDB().saveConversationAndMessage([toRaw(conv)], [toRaw(m)])
+			return true;
+		},
+		async _applyCommittedBatch(convKey, entries) {
+			const conv = this.conversationMap.get(convKey);
+			if (!conv || !entries.length) {
+				return;
+			}
+			const userId = useUserStore(pinia).userInfo.id;
+			const persistMessages = [];
+			const batchById = new Map();
+			const newlyInsertedVisible = [];
+			let hasRecallOrNormal = false;
+			const lastSource = entries[entries.length - 1].source;
+
+			for (const entry of entries) {
+				const m = entry.message;
+				m.convKey = conv.key;
+				if (m.selfSend == null && m.sendId != null && userId != null) {
+					m.selfSend = m.sendId == userId;
+				}
+				if (entry.alreadyApplied) {
+					if (!m.deleted && m.status != MESSAGE_STATUS.RECALL && m.type != MESSAGE_TYPE.RECALL) {
+						conv.lastContent = messageUtil.previewContent(m);
+						conv.lastSendTime = m.sendTime;
+						conv.optTime = m.sendTime;
+						conv.sendNickName = m.selfSend ? '' : m.sendNickName;
+					}
+					if (m.id && m.id > 0) {
+						batchById.set(m.id, m);
+					}
+					continue;
+				}
+
+				if (m.type == MESSAGE_TYPE.RECALL) {
+					hasRecallOrNormal = true;
+					let recallMessageId = 0;
+					let recallMessageTip = '';
+					try {
+						const payload = JSON.parse(m.content || '{}');
+						recallMessageId = Number(payload.id || 0);
+						recallMessageTip = payload.tip || '';
+					} catch (e) {
+						// 忽略异常载荷，撤回指令本身入库保持 seqNo 连续
+					}
+					if (recallMessageId > 0) {
+						let recalled = batchById.get(recallMessageId);
+						if (!recalled) {
+							recalled = await getDB().findMessageById(convKey, recallMessageId);
+						}
+						if (recalled) {
+							recalled.status = MESSAGE_STATUS.PENDING;
+							recalled.content = recallMessageTip;
+							recalled.type = MESSAGE_TYPE.TIP_TEXT;
+							if (!batchById.has(recallMessageId)) {
+								persistMessages.push(toRaw(recalled));
+								batchById.set(recallMessageId, recalled);
+							}
+						}
+						if (conv.lastAtMessageId == recallMessageId) {
+							conv.atMe = false;
+							conv.atAll = false;
+							conv.lastAtMessageId = -1;
+						}
+						if (this.isActive(convKey)) {
+							this.messages.forEach(m1 => {
+								if (m1.id == recallMessageId) {
+									m1.status = MESSAGE_STATUS.PENDING;
+									m1.content = recallMessageTip;
+									m1.type = MESSAGE_TYPE.TIP_TEXT;
+								}
+							});
+						}
+					}
+					conv.lastContent = messageUtil.previewTip(recallMessageTip);
+					conv.lastSendTime = m.sendTime;
+					conv.optTime = m.sendTime;
+					conv.sendNickName = '';
+					if (!m.selfSend && m.status != MESSAGE_STATUS.READED) {
+						conv.unreadCount++;
+					}
+					persistMessages.push(toRaw(m));
+					continue;
+				}
+
+				if (m.id && m.id > 0) {
+					const existedInDb = await getDB().findMessageById(convKey, m.id);
+					if (existedInDb) {
+						await this._handleDuplicateMessage(convKey, m);
+						batchById.set(m.id, existedInDb);
+						continue;
+					}
+				}
+
+				hasRecallOrNormal = true;
+				if (m.id && m.id > 0) {
+					batchById.set(m.id, m);
+				}
+
+				if (!m.deleted && m.status != MESSAGE_STATUS.RECALL) {
+					conv.lastContent = messageUtil.previewContent(m);
+					conv.lastSendTime = m.sendTime;
+					conv.optTime = m.sendTime;
+					conv.sendNickName = m.selfSend ? '' : m.sendNickName;
+				}
+
+				if (!m.selfSend && !m.deleted && m.status != MESSAGE_STATUS.READED &&
+					m.status != MESSAGE_STATUS.RECALL && m.type != MESSAGE_TYPE.TIP_TEXT) {
+					conv.unreadCount++;
+				}
+
+				if (!m.selfSend && !m.deleted && m.atUserIds && m.status != MESSAGE_STATUS.READED
+					&& m.status != MESSAGE_STATUS.RECALL) {
+					if (m.atUserIds.indexOf(userId) >= 0) {
+						conv.atMe = true;
+						conv.lastAtMessageId = m.id;
+					}
+					if (m.atUserIds.indexOf(-1) >= 0) {
+						conv.atAll = true;
+						conv.lastAtMessageId = m.id;
+					}
+				}
+
+				persistMessages.push(toRaw(m));
+				const insertedToActive = this._mergeIntoActiveMessages(convKey, conv, m);
+				if (insertedToActive) {
+					newlyInsertedVisible.push(m);
+					if (!this.isInBottom) {
+						this.newMessageSize++;
+					}
+				}
+			}
+
+			if (persistMessages.length > 0) {
+				await getDB().saveConversationAndMessage([toRaw(conv)], persistMessages);
+			} else if (hasRecallOrNormal || entries.some(e => e.alreadyApplied)) {
+				await getDB().saveConversation(toRaw(conv));
+			}
+
+			if (this.isActive(convKey)) {
+				if (this.isInBottom && this.messages.length > 100) {
+					await this.resetMessages(convKey);
+				}
+				if (newlyInsertedVisible.length > 0) {
+					uni.$emit("newMessage", newlyInsertedVisible[newlyInsertedVisible.length - 1]);
+				}
+			}
+
+			if (persistMessages.length > 0 && onCommittedAudioHook) {
+				onCommittedAudioHook(convKey, persistMessages, lastSource);
+			}
+		},
+		async receiveMessage(convKey, m, opts) {
+			await ensureCoordinator(this).enqueueMessage(convKey, m, opts);
+		},
+		async mergeOfflineMessages(convKey, list, opts) {
+			await ensureCoordinator(this).mergeOfflineBatch(convKey, list, opts);
+		},
+		async syncConversationGap(convKey, opts) {
+			await ensureCoordinator(this).syncConversationGap(convKey, opts);
+		},
+		async verifyConversationsTail(convKeys, force = false) {
+			await ensureCoordinator(this).verifyTails(convKeys, { force });
+		},
+		async verifyConversationTail(convKey, force = false) {
+			await ensureCoordinator(this).verifyTails([convKey], { force });
+		},
+		async recoverAfterReconnect() {
+			const recentKeys = this.conversations.slice(0, 50).map(c => c.key);
+			if (this.activeConversation && !recentKeys.includes(this.activeConversation.key)) {
+				recentKeys.unshift(this.activeConversation.key);
+			}
+			await ensureCoordinator(this).recoverAfterReconnect(recentKeys);
+		},
+		async insertMessage(convKey, m) {
+			await this.receiveMessage(convKey, m, { source: 'realtime' });
 		},
 		async updateMessage(convKey, m) {
 			const conv = this.conversationMap.get(convKey);
+			if (!conv) return;
 			// 查询原消息
 			let message = this.messages.find(m1 => m.localId == m1.localId);
-			if (!message) {
+			if (!message && m.localId) {
 				message = await getDB().findMessageByLocalId(m.localId);
-				if (!message) {
-					return;
-				}
 			}
+			if (!message && m.id && m.id > 0) {
+				message = await getDB().findMessageById(convKey, m.id);
+			}
+			if (!message) {
+				if (m.id && m.seqNo) {
+					await this.receiveMessage(convKey, m, { source: 'self' });
+				}
+				return;
+			}
+			const wasUnconfirmed = !message.id || message.id <= 0 || message.status == MESSAGE_STATUS.SENDING;
 			// 通过属性拷贝的方式对字段更新
 			Object.assign(message, m);
 			await getDB().saveMessage(toRaw(message));
-			// 记录会话最大消息id
-			if (m.id && m.seqNo) {
-				conv.maxMessageId = Math.max(conv.maxMessageId, m.id)
-				conv.maxSeqNo = Math.max(conv.maxSeqNo, m.seqNo)
+			if (this.isActive(convKey)) {
+				const idx = this._findExistingActiveIndex(message);
+				if (idx >= 0) {
+					Object.assign(this.messages[idx], message);
+					this._repositionActiveMessage(idx);
+				}
+			}
+			// 发送成功拿到服务端 id 与 seqNo 后，经协调器推进连续序号并检测前置缺口
+			if (m.id && m.seqNo && (wasUnconfirmed || Number(m.seqNo) > Number(conv.continuousSeqNo || 0))) {
+				await this.receiveMessage(convKey, message, { alreadyApplied: true, source: 'self' });
+			} else if (m.id && m.seqNo) {
+				conv.maxMessageId = Math.max(conv.maxMessageId, m.id);
+				conv.maxSeqNo = Math.max(conv.maxSeqNo, m.seqNo);
 				await getDB().saveConversation(toRaw(conv));
 			}
 		},
@@ -218,17 +583,18 @@ export default defineStore('chatStore', {
 				await getDB().saveConversation(toRaw(conv))
 			}
 		},
-		// 重置消息到底部30条
+		// 重置消息到底部30条（以连续水位线为展示上界，避免未闭环乱序消息提前泄露）
 		async resetMessages(convKey) {
 			this.setIsInBottom(true);
 			const conv = this.conversationMap.get(convKey);
+			const displayMax = conv.continuousSeqNo && conv.continuousSeqNo > 0 ? conv.continuousSeqNo : conv.maxSeqNo;
 			this.minSeqNo = 0;
-			this.maxSeqNo = conv.maxSeqNo;
+			this.maxSeqNo = displayMax;
 			this.hasMoreLastMessage = true;
 			const size = 30;
 			if (this.isActive(convKey) && !this.hasMoreNextMessage && this.messages.length) {
 				// 消息已在内存里，就不去db查询了，降低并发压力
-				const minSeqNo = Math.max(1, conv.minSeqNo, conv.maxSeqNo - size + 1);
+				const minSeqNo = Math.max(1, conv.minSeqNo, displayMax - size + 1);
 				const idx = this.messages.findIndex(m => m.seqNo == minSeqNo);
 				if (idx >= 0) {
 					this.messages.splice(0, idx);
@@ -237,10 +603,13 @@ export default defineStore('chatStore', {
 				}
 			}
 			// 多加1是为了查询时修正边界值
-			this.minSeqNo = conv.maxSeqNo + 1;
+			this.minSeqNo = displayMax + 1;
 			this.hasMoreNextMessage = false;
 			this.messages = [];
 			await this.loadLastPageMessage(convKey, size);
+			if (conv.maxSeqNo > normalizeContinuousSeqNo(conv)) {
+				this.syncConversationGap(convKey);
+			}
 		},
 		// 拉取上一页消息
 		async loadLastPageMessage(convKey, size) {
@@ -399,36 +768,60 @@ export default defineStore('chatStore', {
 			await getDB().saveConversationAndMessage([toRaw(conv)], saveMessages);
 			return localMessages;
 		},
-		// 从服务器拉取丢失的消息
+		// 从服务器拉取丢失的历史消息（复用 /sync 确认合法跳过区间和有效同步起点）
 		async reloadMissMessage(convKey, minSeqNo, maxSeqNo, localMessages) {
 			const conv = this.conversationMap.get(convKey);
-			// 如果没有缺失的数据直接返回	
-			if (conv.maxSeqNo <= 0 || !this.existMissMessage(localMessages, minSeqNo, maxSeqNo)) {
+			// 如果没有缺失的数据直接返回
+			if (conv.maxSeqNo <= 0 || !this.existMissMessage(localMessages, minSeqNo, maxSeqNo, convKey)) {
 				return localMessages;
 			}
 			const userId = useUserStore(pinia).userInfo.id;
-			// 从服务器重新拉取这一页数据
 			let messages = [];
-			if (conv.type == CONVERSATION_TYPE.PRIVATE) {
-				messages = await http({
-					url: '/message/private/history',
+			try {
+				const includeBaseline = !conv.minSeqNo || minSeqNo <= 1;
+				const isPrivate = conv.type == CONVERSATION_TYPE.PRIVATE;
+				const syncRes = await http({
+					url: isPrivate ? '/message/private/sync' : '/message/group/sync',
 					method: 'post',
-					data: {
-						friendId: conv.targetId,
-						minSeqNo: minSeqNo,
-						maxSeqNo: maxSeqNo
-					}
+					silent: true,
+					data: isPrivate
+						? { friendId: conv.targetId, fromSeqNo: minSeqNo, toSeqNo: maxSeqNo, limit: 100, includeBaseline }
+						: { groupId: conv.targetId, fromSeqNo: minSeqNo, toSeqNo: maxSeqNo, limit: 100, includeBaseline }
 				});
-			} else {
-				messages = await http({
-					url: '/message/group/history',
-					method: 'post',
-					data: {
-						groupId: conv.targetId,
-						minSeqNo: minSeqNo,
-						maxSeqNo: maxSeqNo
-					}
-				});
+				messages = (syncRes && syncRes.messages) || [];
+				if (syncRes && syncRes.confirmed !== false && syncRes.skipRanges && syncRes.skipRanges.length) {
+					const merged = mergeSkipRanges(historySkipRangeMap.get(convKey) || [], syncRes.skipRanges, 1);
+					historySkipRangeMap.set(convKey, merged);
+				}
+				if (syncRes && syncRes.syncStartSeqNo && syncRes.syncStartSeqNo > conv.minSeqNo) {
+					conv.minSeqNo = syncRes.syncStartSeqNo;
+				}
+				if (syncRes && syncRes.serverMaxSeqNo && syncRes.serverMaxSeqNo > conv.maxSeqNo) {
+					conv.maxSeqNo = syncRes.serverMaxSeqNo;
+				}
+			} catch (e) {
+				// 降级兜底到旧 history 接口
+				if (conv.type == CONVERSATION_TYPE.PRIVATE) {
+					messages = await http({
+						url: '/message/private/history',
+						method: 'post',
+						data: {
+							friendId: conv.targetId,
+							minSeqNo: minSeqNo,
+							maxSeqNo: maxSeqNo
+						}
+					});
+				} else {
+					messages = await http({
+						url: '/message/group/history',
+						method: 'post',
+						data: {
+							groupId: conv.targetId,
+							minSeqNo: minSeqNo,
+							maxSeqNo: maxSeqNo
+						}
+					});
+				}
 			}
 			const saveMessages = [];
 			messages.forEach(m => {
@@ -442,19 +835,15 @@ export default defineStore('chatStore', {
 				}
 			});
 			if (!saveMessages.length) {
+				await getDB().saveConversation(toRaw(conv));
 				return localMessages;
 			}
-			await getDB().saveConversationAndMessage([toRaw(conv)], messages);
-			// 合并消息
+			await getDB().saveConversationAndMessage([toRaw(conv)], saveMessages);
+			// 合并消息并按 seqNo 升序排列
 			const messageMap = new Map();
 			localMessages.forEach(m => messageMap.set(m.localId, m));
-			messages.forEach(m => messageMap.set(m.localId, m));
-			return Array.from(messageMap.values()).sort((m1, m2) => {
-				if (m1.seqNo != m2.seqNo) {
-					return m1.seqNo - m2.seqNo;
-				}
-				return m1.sendTime - m2.sendTime;
-			});
+			saveMessages.forEach(m => messageMap.set(m.localId, m));
+			return Array.from(messageMap.values()).sort(compareMessages);
 		},
 		filterInvalidMessage(convKey, localMessages) {
 			// 排除已经删除或撤回的消息
@@ -480,51 +869,19 @@ export default defineStore('chatStore', {
 			return messages;
 		},
 		async recallMessage(convKey, message) {
-			const batchMessages = []
 			const conv = this.conversationMap.get(convKey);
-			// 要撤回的消息id
-			const recallMessageId = JSON.parse(message.content).id;
-			const recallMessageTip = JSON.parse(message.content).tip;
-			const recallMessage = await getDB().findMessageById(convKey, recallMessageId);
-			if (!recallMessage) {
+			if (!conv) return;
+			if (message.id && message.seqNo) {
+				await this.receiveMessage(convKey, message, { source: 'realtime' });
 				return;
 			}
-			// 把原消息改造成一条提示消息
-			recallMessage.status = MESSAGE_STATUS.PENDING;
-			recallMessage.content = recallMessageTip;
-			recallMessage.type = MESSAGE_TYPE.TIP_TEXT
-			batchMessages.push(recallMessage);
-			// 撤回的若是@我消息，清除标记
-			if (conv.lastAtMessageId == recallMessageId) {
-				conv.atMe = false;
-				conv.atAll = false;
-				conv.lastAtMessageId = -1;
-			}
-			// 会话列表
-			conv.lastContent = messageUtil.previewContent(recallMessage);
-			conv.lastSendTime = message.sendTime;
-			conv.sendNickName = '';
-			conv.maxMessageId = Math.max(conv.maxMessageId, message.id);
-			conv.maxSeqNo = Math.max(conv.maxSeqNo, message.seqNo);
-			if (!message.selfSend && message.status != MESSAGE_STATUS.READED) {
-				conv.unreadCount++;
-			}
-			// 同步内存中的引用消息
-			if (this.isActive(convKey)) {
-				this.messages.forEach(m1 => {
-					if (m1.id == recallMessageId) {
-						m1.status = MESSAGE_STATUS.RECALL;
-						m1.content = recallMessageTip;
-						m1.type = MESSAGE_TYPE.TIP_TEXT;
-					}
-				})
-			}
-			// 撤回指令也要入库，保证seqNo连续
-			message.convKey = conv.key;
-			batchMessages.push(message);
-			await getDB().saveConversationAndMessage([toRaw(conv)], batchMessages);
+			await this._applyCommittedBatch(convKey, [{ message, alreadyApplied: false, source: 'realtime' }]);
 		},
 		async remove(convKey) {
+			if (coordinatorInstance) {
+				coordinatorInstance.resetConversation(convKey);
+			}
+			historySkipRangeMap.delete(convKey);
 			const idx = this.findIdx(convKey);
 			this.conversations.splice(idx, 1);
 			this.conversationMap.delete(convKey);
@@ -536,6 +893,10 @@ export default defineStore('chatStore', {
 			await getDB().deleteConversationByKey(convKey);
 		},
 		async cleanMessage(convKey) {
+			if (coordinatorInstance) {
+				coordinatorInstance.resetConversation(convKey);
+			}
+			historySkipRangeMap.delete(convKey);
 			const conv = this.conversationMap.get(convKey);
 			conv.lastContent = '';
 			conv.unreadCount = 0;
@@ -543,6 +904,8 @@ export default defineStore('chatStore', {
 			conv.atAll = false;
 			conv.lastAtMessageId = -1;
 			conv.sendNickName = '';
+			conv.continuousSeqNo = Math.max(Number(conv.continuousSeqNo || 0), Number(conv.maxSeqNo || 0));
+			conv.minSeqNo = conv.continuousSeqNo + 1;
 			if (this.isActive(convKey)) {
 				this.messages = []
 			}
@@ -706,8 +1069,12 @@ export default defineStore('chatStore', {
 				nextTick(() => this.scrollMessageLocalId = localId);
 			}
 		},
-		existMissMessage(messages, minSeqNo, maxSeqNo) {
+		existMissMessage(messages, minSeqNo, maxSeqNo, convKey) {
+			const knownSkips = convKey ? (historySkipRangeMap.get(convKey) || []) : [];
 			for (let i = minSeqNo; i <= maxSeqNo; i++) {
+				if (findSkipRange(knownSkips, i)) {
+					continue;
+				}
 				if (!messages.some(m => m.id && m.seqNo == i)) {
 					return true;
 				}
@@ -715,6 +1082,10 @@ export default defineStore('chatStore', {
 			return false;
 		},
 		clear() {
+			if (coordinatorInstance) {
+				coordinatorInstance.clearAll();
+			}
+			historySkipRangeMap.clear();
 			this.activeConversation = null;
 			this.conversations = [];
 			this.conversationMap.clear();

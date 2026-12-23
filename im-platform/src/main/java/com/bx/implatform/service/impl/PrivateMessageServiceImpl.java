@@ -1,5 +1,6 @@
 package com.bx.implatform.service.impl;
 
+import com.bx.implatform.bench.BenchRuntimeConfig;
 import com.bx.implatform.service.BlacklistService;
 import com.bx.implatform.util.RateLimiter;
 
@@ -22,6 +23,7 @@ import com.bx.implatform.dto.ChatDeleteDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.dto.PrivateMessageDTO;
 import com.bx.implatform.dto.PrivateMessageHistoryDTO;
+import com.bx.implatform.dto.PrivateMessageSyncDTO;
 import com.bx.implatform.entity.MessageDeletion;
 import com.bx.implatform.entity.PrivateMessage;
 import com.bx.implatform.enums.ChatType;
@@ -38,7 +40,10 @@ import com.bx.implatform.session.UserSession;
 import com.bx.implatform.util.BeanUtils;
 import com.bx.implatform.util.ConvUtil;
 import com.bx.implatform.util.SensitiveFilterUtil;
+import com.bx.implatform.util.SeqRangeUtil;
+import com.bx.implatform.vo.MessageSyncVO;
 import com.bx.implatform.vo.PrivateMessageVO;
+import com.bx.implatform.vo.SeqRangeVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
@@ -96,6 +101,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         // 保存消息
         PrivateMessageServiceImpl proxy = (PrivateMessageServiceImpl) AopContext.currentProxy();
         proxy.saveMessage(message);
+        BenchRuntimeConfig.maybeDelayBeforeKafka();
         // 推送消息
         PrivateMessageVO vo = BeanUtils.copyProperties(message, PrivateMessageVO.class);
         IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
@@ -149,6 +155,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         // 保存消息
         PrivateMessageServiceImpl proxy = (PrivateMessageServiceImpl) AopContext.currentProxy();
         proxy.saveMessage(message);
+        BenchRuntimeConfig.maybeDelayBeforeKafka();
         // 推送消息
         PrivateMessageVO vo = BeanUtils.copyProperties(message, PrivateMessageVO.class);
         IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
@@ -341,13 +348,178 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                         dto.getFriendId());
         // 整个会话删掉的消息就不再推送了
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
+        return toMessageVOs(messages, session.getUserId(), dto.getFriendId(), deletions);
+    }
+
+    @Override
+    public MessageSyncVO<PrivateMessageVO> syncMessages(PrivateMessageSyncDTO dto) {
+        UserSession session = SessionContext.getSession();
+        BenchRuntimeConfig.recordSyncArrival();
+        try {
+            rateLimiter.checkMessageSync(session.getUserId());
+        } catch (GlobalException e) {
+            BenchRuntimeConfig.recordSyncRateLimited();
+            throw e;
+        }
+        if (BenchRuntimeConfig.FAULT_ENABLED) {
+            maybeInjectSyncFault();
+        }
+        BenchRuntimeConfig.recordSyncAccepted();
+        String convKey = ConvUtil.buildConvKey(session.getUserId(), dto.getFriendId());
+        long serverMaxSeqNo = findMaxSeqNo(convKey);
+        Date minDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
+        List<MessageDeletion> deletions =
+                messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.PRIVATE.getCode(),
+                        dto.getFriendId());
+        Long maxDeleteChatMsgId = findMaxDeleteChatMessageId(deletions, dto.getFriendId());
+        boolean needBaseline = Boolean.TRUE.equals(dto.getIncludeBaseline()) || dto.getFromSeqNo() == null;
+        boolean confirmed = true;
+        boolean flushedOnce = false;
+        Long syncStartSeqNo = null;
+        if (needBaseline) {
+            if (serverMaxSeqNo <= 0) {
+                syncStartSeqNo = 1L;
+            } else {
+                boolean hadPending = batchStore.hasPending();
+                PrivateMessage firstVisible = findFirstVisibleMessage(convKey, minDate, maxDeleteChatMsgId);
+                if (firstVisible == null && (hadPending || batchStore.hasPending())) {
+                    try {
+                        BenchRuntimeConfig.recordSyncFlushPending();
+                        if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
+                            throw new IllegalStateException("bench injected flushPending failure");
+                        }
+                        batchStore.flushPending();
+                        flushedOnce = true;
+                        firstVisible = findFirstVisibleMessage(convKey, minDate, maxDeleteChatMsgId);
+                    } catch (Exception e) {
+                        log.warn("私聊基线同步刷盘失败，暂不确认跳过区间,convKey:{}", convKey, e);
+                        confirmed = false;
+                    }
+                }
+                if (firstVisible != null && firstVisible.getSeqNo() != null) {
+                    syncStartSeqNo = firstVisible.getSeqNo();
+                } else if (confirmed) {
+                    syncStartSeqNo = serverMaxSeqNo + 1;
+                }
+            }
+        }
+        int limit = dto.getLimit() == null ? 100 : Math.min(100, Math.max(1, dto.getLimit()));
+        long requestedStart = dto.getFromSeqNo() != null
+                ? dto.getFromSeqNo()
+                : (syncStartSeqNo != null ? syncStartSeqNo : 1L);
+        long requestedEnd = (dto.getToSeqNo() != null && dto.getToSeqNo() > 0)
+                ? Math.min(dto.getToSeqNo(), serverMaxSeqNo)
+                : serverMaxSeqNo;
+        List<SeqRangeVO> prefixSkips = new ArrayList<>();
+        long queryStart = requestedStart;
+        if (syncStartSeqNo != null && queryStart < syncStartSeqNo) {
+            long skipUpper = Math.min(syncStartSeqNo - 1, Math.max(requestedEnd, 0L));
+            if (skipUpper >= queryStart) {
+                prefixSkips.add(new SeqRangeVO(queryStart, skipUpper));
+            }
+            queryStart = syncStartSeqNo;
+        }
+        if (serverMaxSeqNo <= 0 || queryStart > requestedEnd) {
+            MessageSyncVO<PrivateMessageVO> empty = new MessageSyncVO<>();
+            empty.setMessages(new ArrayList<>());
+            empty.setSkipRanges(SeqRangeUtil.merge(prefixSkips, null));
+            empty.setSyncStartSeqNo(syncStartSeqNo);
+            empty.setServerMaxSeqNo(serverMaxSeqNo);
+            empty.setHasMore(false);
+            empty.setNextSeqNo(Math.max(queryStart, requestedEnd));
+            empty.setConfirmed(confirmed);
+            return empty;
+        }
+        long queryEnd = Math.min(requestedEnd, queryStart + limit - 1);
+        boolean hasMore = queryEnd < requestedEnd;
+        boolean hadPendingBeforeQuery = !flushedOnce && batchStore.hasPending();
+        List<PrivateMessage> rawMessages = listBySeqRange(convKey, queryStart, queryEnd);
+        Map<Long, PrivateMessage> bySeq = indexBySeqNo(rawMessages);
+        long expectedCount = queryEnd - queryStart + 1;
+        if (bySeq.size() < expectedCount && (hadPendingBeforeQuery || batchStore.hasPending())) {
+            try {
+                BenchRuntimeConfig.recordSyncFlushPending();
+                if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
+                    throw new IllegalStateException("bench injected flushPending failure");
+                }
+                batchStore.flushPending();
+                flushedOnce = true;
+                rawMessages = listBySeqRange(convKey, queryStart, queryEnd);
+                bySeq = indexBySeqNo(rawMessages);
+            } catch (Exception e) {
+                log.warn("私聊缺口补拉刷盘失败，暂不确认缺失序号可跳过,convKey:{},range:[{},{}]",
+                        convKey, queryStart, queryEnd, e);
+                confirmed = false;
+            }
+        }
+        List<PrivateMessage> visibleMessages = new ArrayList<>();
+        List<Long> skippableSeqNos = new ArrayList<>();
+        for (long seq = queryStart; seq <= queryEnd; seq++) {
+            PrivateMessage m = bySeq.get(seq);
+            if (m == null) {
+                if (confirmed) {
+                    skippableSeqNos.add(seq);
+                }
+                continue;
+            }
+            boolean expired = m.getSendTime() != null && m.getSendTime().before(minDate);
+            if (expired || isDeleteChat(m, deletions)) {
+                skippableSeqNos.add(seq);
+            } else {
+                visibleMessages.add(m);
+            }
+        }
+        MessageSyncVO<PrivateMessageVO> result = new MessageSyncVO<>();
+        result.setMessages(toMessageVOs(visibleMessages, session.getUserId(), dto.getFriendId(), deletions));
+        result.setSkipRanges(SeqRangeUtil.merge(prefixSkips, skippableSeqNos));
+        result.setSyncStartSeqNo(syncStartSeqNo);
+        result.setServerMaxSeqNo(serverMaxSeqNo);
+        result.setHasMore(hasMore);
+        result.setNextSeqNo(hasMore ? queryEnd + 1 : queryEnd);
+        result.setConfirmed(confirmed);
+        return result;
+    }
+
+    @Override
+    public Map<Long, Long> findMaxSeqNos(List<Long> friendIds) {
+        if (CollectionUtil.isEmpty(friendIds)) {
+            return Collections.emptyMap();
+        }
+        UserSession session = SessionContext.getSession();
+        List<Long> uniqueIds = friendIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (uniqueIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<String> convKeys = uniqueIds.stream()
+                .map(fid -> ConvUtil.buildConvKey(session.getUserId(), fid))
+                .collect(Collectors.toList());
+        List<String> seqKeys = convKeys.stream()
+                .map(ck -> StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_SEQ, ck))
+                .collect(Collectors.toList());
+        List<Long> cached = batchStore.multiGetSeqValues(seqKeys);
+        Map<Long, Long> result = new LinkedHashMap<>();
+        for (int i = 0; i < uniqueIds.size(); i++) {
+            Long cachedSeq = i < cached.size() ? cached.get(i) : null;
+            long maxSeq = cachedSeq != null ? cachedSeq : findMaxSeqNoFromDb(convKeys.get(i));
+            result.put(uniqueIds.get(i), Math.max(0L, maxSeq));
+        }
+        return result;
+    }
+
+    private List<PrivateMessageVO> toMessageVOs(List<PrivateMessage> messages, Long userId, Long friendId,
+                                                List<MessageDeletion> deletions) {
+        if (CollectionUtil.isEmpty(messages)) {
+            return new ArrayList<>();
+        }
         // 叠加 Redis 最新私聊已读水位线（双方两个方向），保证异步刷库窗口内历史消息状态一致
         List<String> pairs = List.of(
-                session.getUserId() + ":" + dto.getFriendId(),
-                dto.getFriendId() + ":" + session.getUserId()
+                userId + ":" + friendId,
+                friendId + ":" + userId
         );
         Map<String, Long> readPositions = readPositionStore.multiGetPrivatePositions(pairs);
-        // 转换vo
         return messages.stream().map(m -> {
             PrivateMessageVO vo = BeanUtils.copyProperties(m, PrivateMessageVO.class);
             vo.setDeleted(isDeleteMessage(m, deletions));
@@ -359,6 +531,104 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
             }
             return vo;
         }).collect(Collectors.toList());
+    }
+
+    private void maybeInjectSyncFault() {
+        if (BenchRuntimeConfig.failSyncRedis) {
+            throw new GlobalException("模拟Redis异常，请稍后重试");
+        }
+        int delayMs = BenchRuntimeConfig.syncInjectDelayMs;
+        if (delayMs > 0) {
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        int code = BenchRuntimeConfig.syncInjectErrorCode;
+        if (code != 0 && BenchRuntimeConfig.syncInjectRemaining.get() > 0
+                && BenchRuntimeConfig.syncInjectRemaining.decrementAndGet() >= 0) {
+            throw new GlobalException(code, "模拟补拉故障 HTTP " + code);
+        }
+    }
+
+    private List<PrivateMessage> listBySeqRange(String convKey, long startSeqNo, long endSeqNo) {
+        BenchRuntimeConfig.recordSyncDbQuery();
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(PrivateMessage::getConvKey, convKey);
+        wrapper.between(PrivateMessage::getSeqNo, startSeqNo, endSeqNo);
+        wrapper.orderByAsc(PrivateMessage::getSeqNo);
+        return this.list(wrapper);
+    }
+
+    private Map<Long, PrivateMessage> indexBySeqNo(List<PrivateMessage> messages) {
+        Map<Long, PrivateMessage> bySeq = new HashMap<>();
+        if (messages == null) {
+            return bySeq;
+        }
+        for (PrivateMessage m : messages) {
+            if (m.getSeqNo() != null) {
+                bySeq.putIfAbsent(m.getSeqNo(), m);
+            }
+        }
+        return bySeq;
+    }
+
+    private PrivateMessage findFirstVisibleMessage(String convKey, Date minDate, Long maxDeleteChatMsgId) {
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(PrivateMessage::getSeqNo);
+        wrapper.eq(PrivateMessage::getConvKey, convKey);
+        wrapper.ge(PrivateMessage::getSendTime, minDate);
+        if (maxDeleteChatMsgId != null) {
+            wrapper.gt(PrivateMessage::getId, maxDeleteChatMsgId);
+        }
+        wrapper.orderByAsc(PrivateMessage::getSeqNo);
+        wrapper.last("limit 1");
+        return this.getOne(wrapper);
+    }
+
+    long findMaxSeqNo(String convKey) {
+        String seqKey = StrUtil.join(":", RedisKey.IM_PRIVATE_MESSAGE_MAX_SEQ, convKey);
+        Long cached = batchStore.getSeqValue(seqKey);
+        if (cached != null) {
+            return cached;
+        }
+        return findMaxSeqNoFromDb(convKey);
+    }
+
+    long findMaxSeqNoFromDb(String convKey) {
+        LambdaQueryWrapper<PrivateMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.select(PrivateMessage::getSeqNo);
+        wrapper.eq(PrivateMessage::getConvKey, convKey);
+        wrapper.orderByDesc(PrivateMessage::getSeqNo);
+        wrapper.last("limit 1");
+        PrivateMessage lastMessage = this.getOne(wrapper);
+        if (lastMessage != null && lastMessage.getSeqNo() != null) {
+            return lastMessage.getSeqNo();
+        }
+        Long archivedSeqNo = selectArchivedMaxSeqNo(convKey);
+        return archivedSeqNo != null ? archivedSeqNo : 0L;
+    }
+
+    Long selectArchivedMaxSeqNo(String convKey) {
+        return baseMapper == null ? null : baseMapper.selectArchivedMaxSeqNo(convKey);
+    }
+
+    private Long findMaxDeleteChatMessageId(List<MessageDeletion> deletions, Long friendId) {
+        if (CollectionUtil.isEmpty(deletions)) {
+            return null;
+        }
+        Long maxId = null;
+        for (MessageDeletion deletion : deletions) {
+            if (friendId.equals(deletion.getChatId())
+                    && DeleteType.BY_CHAT.getCode().equals(deletion.getDeleteType())
+                    && deletion.getMessageId() != null) {
+                if (maxId == null || deletion.getMessageId() > maxId) {
+                    maxId = deletion.getMessageId();
+                }
+            }
+        }
+        return maxId;
     }
 
     @Override

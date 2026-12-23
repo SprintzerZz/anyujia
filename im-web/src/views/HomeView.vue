@@ -88,7 +88,7 @@ import type { GroupMessageVO } from '@/api/groupMessage/types';
 import type { GroupVO } from '@/api/group/types';
 import { initDB, getDB } from '@/db';
 import { useChatStore } from '@/stores/chat';
-import type { ChatMessage, Conversation, ForceLogoutData } from '@/types';
+import type { ChatMessage, ForceLogoutData } from '@/types';
 import type { FriendVO } from '@/api/friend/types';
 import { useFriendStore } from '@/stores/friend';
 import { useGroupStore } from '@/stores/group';
@@ -99,7 +99,6 @@ import eventBus, { type EventBusEvents, type FullImagePayload } from '@/utils/ev
 import * as wsApi from '@/utils/wssocket';
 import { MESSAGE_TYPE, MESSAGE_STATUS, CONVERSATION_TYPE, FORCE_LOGOUT_TYPE } from '@/utils/enums';
 import { isNormal, isTip, isAction, isRtcPrivate, isRtcGroup } from '@/utils/messageType';
-import { previewContent, previewTip } from '@/utils/messageUtil';
 import { setTitleTip } from '@/utils/title';
 import tipAudioUrl from '@/assets/audio/tip.mp3';
 
@@ -213,217 +212,70 @@ const handlePrivateOfflineMessage = async (messages: PrivateMessageVO[]) => {
   if (!messages?.length) {
     return;
   }
-  // 会话信息
-  const conversationMap = new Map<number, Conversation>();
-  // 离线消息,map结构方便查询
-  const messageMap = new Map(messages.map((m) => [m.id, m as ChatMessage]));
-  // 处理过程中衍生的需要入库的事消息
-  const tmpMessages: ChatMessage[] = [];
   const userId = mine.value.id;
+  const grouped = new Map<number, ChatMessage[]>();
   for (const raw of messages) {
     const m = raw as ChatMessage;
-    // 标记这条消息是不是自己发的
     m.selfSend = m.sendId == userId;
-    // 好友id
     const friendId = m.selfSend ? m.recvId! : m.sendId!;
-    // 标记消息所属会话id
-    const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.PRIVATE, friendId);
-    m.convKey = convKey;
-    // 查询会话
-    let conversation = conversationMap.get(friendId);
-    if (!conversation) {
-      // 查db
-      const found = await getDB().findConversationByKey(convKey);
-      if (found) {
-        conversation = found;
-      } else {
-        // 创建新会话
-        const friend = loadFriendInfo(friendId);
-        conversation = {
-          key: convKey,
-          type: CONVERSATION_TYPE.PRIVATE,
-          targetId: friend.id,
-          showName: friend.nickName,
-          headImage: friend.headImage,
-          isDnd: friend.isDnd,
-          isTop: friend.isTop,
-          lastContent: '',
-          lastSendTime: Date.now(),
-          optTime: Date.now(),
-          unreadCount: 0,
-          lastAtMessageId: -1,
-          lastTimeTip: 0,
-          maxMessageId: 0,
-          minSeqNo: 0,
-          maxSeqNo: 0,
-          maxReadedId: 0
-        };
-      }
-      conversationMap.set(friendId, conversation);
+    let list = grouped.get(friendId);
+    if (!list) {
+      list = [];
+      grouped.set(friendId, list);
     }
-    // 会话时间
-    conversation.lastSendTime = Number(m.sendTime);
-    conversation.optTime = Number(m.sendTime);
-    // 记录会话最大消息id
-    conversation.maxMessageId = Math.max(conversation.maxMessageId, m.id ?? 0);
-    conversation.maxSeqNo = Math.max(conversation.maxSeqNo, m.seqNo ?? 0);
-    // 未读数量更新
-    if (m.selfSend || m.status == MESSAGE_STATUS.READED) {
-      // 会话中存在自己发的消息或已读消息，说明自己已经进入过会话
-      conversation.unreadCount = 0;
-    } else if (m.status != MESSAGE_STATUS.RECALL && m.type != MESSAGE_TYPE.TIP_TEXT) {
-      // 未读加1
-      conversation.unreadCount = conversation.unreadCount + 1;
-    }
-    // 撤回消息
-    if (m.type == MESSAGE_TYPE.RECALL) {
-      const recallPayload = JSON.parse(m.content as string);
-      const recallMessageId = Number(recallPayload.id);
-      const recallMessageTip = recallPayload.tip || '';
-      // 会话提示语
-      conversation.lastContent = previewTip(recallMessageTip);
-      conversation.sendNickName = '';
-      // 被撤回的消息
-      let recallMessage = messageMap.get(recallMessageId);
-      if (!recallMessage) {
-        recallMessage = await getDB().findMessageById(recallMessageId, convKey);
-        if (!recallMessage) {
-          continue;
-        }
-        tmpMessages.push(recallMessage);
-      }
-      // 把原消息改造成一条提示消息
-      recallMessage.status = MESSAGE_STATUS.PENDING;
-      recallMessage.content = recallMessageTip;
-      recallMessage.type = MESSAGE_TYPE.TIP_TEXT;
-    } else if (m.status != MESSAGE_STATUS.RECALL) {
-      // 会话列表内容
-      conversation.lastContent = previewContent(m);
-    }
+    list.push(m);
   }
-  // 批量保存会话和消息
-  const conversations = Array.from(conversationMap.values());
-  await getDB().saveConversationAndMessage(conversations, (messages as ChatMessage[]).concat(tmpMessages));
-  chatStore.append(conversations);
+  for (const [friendId, list] of grouped.entries()) {
+    const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.PRIVATE, friendId);
+    const isNew = !chatStore.conversationMap.has(convKey);
+    if (isNew) {
+      const friend = loadFriendInfo(friendId);
+      await chatStore.openChat({
+        type: CONVERSATION_TYPE.PRIVATE,
+        targetId: friend.id,
+        showName: friend.nickName,
+        headImage: friend.headImage,
+        isDnd: friend.isDnd,
+        isTop: friend.isTop
+      });
+    }
+    await chatStore.mergeOfflineMessages(convKey, list, { isNewConversation: isNew });
+  }
 };
 
 const handleGroupOfflineMessage = async (messages: GroupMessageVO[]) => {
   if (!messages?.length) {
     return;
   }
-  // 会话信息
-  const conversationMap = new Map<number, Conversation>();
-  // 离线消息,map结构方便查询
-  const messageMap = new Map(messages.map((m) => [m.id, m as ChatMessage]));
-  // 处理过程中衍生的需要入库的事消息
-  const tmpMessages: ChatMessage[] = [];
   const userId = mine.value.id;
+  const grouped = new Map<number, ChatMessage[]>();
   for (const raw of messages) {
     const m = raw as ChatMessage;
-    // 标记这条消息是不是自己发的
     m.selfSend = m.sendId == userId;
     const groupId = m.groupId!;
-    // 标记消息所属会话id
-    const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.GROUP, groupId);
-    m.convKey = convKey;
-    // 查询会话
-    let conversation = conversationMap.get(groupId);
-    if (!conversation) {
-      // 查db
-      conversation = await getDB().findConversationByKey(convKey);
-      if (!conversation) {
-        // 创建新会话
-        const group = loadGroupInfo(groupId);
-        conversation = {
-          key: convKey,
-          type: CONVERSATION_TYPE.GROUP,
-          targetId: group.id,
-          showName: group.showGroupName,
-          headImage: group.headImageThumb,
-          isDnd: group.isDnd,
-          isTop: group.isTop,
-          lastContent: '',
-          lastSendTime: Date.now(),
-          optTime: Date.now(),
-          unreadCount: 0,
-          atMe: false,
-          atAll: false,
-          lastAtMessageId: -1,
-          lastTimeTip: 0,
-          maxMessageId: 0,
-          minSeqNo: 0,
-          maxSeqNo: 0,
-          maxReadedId: 0
-        };
-      }
-      conversationMap.set(groupId, conversation);
+    let list = grouped.get(groupId);
+    if (!list) {
+      list = [];
+      grouped.set(groupId, list);
     }
-    // 会话时间
-    conversation.lastSendTime = Number(m.sendTime);
-    conversation.optTime = Number(m.sendTime);
-    // 记录会话最大消息id
-    conversation.maxMessageId = Math.max(conversation.maxMessageId, m.id ?? 0);
-    conversation.maxSeqNo = Math.max(conversation.maxSeqNo, m.seqNo ?? 0);
-    // 未读数量更新
-    if (m.selfSend || m.status == MESSAGE_STATUS.READED) {
-      // 会话中存在自己发的消息或已读消息，说明自己已经进入过会话
-      conversation.unreadCount = 0;
-    } else if (m.status != MESSAGE_STATUS.RECALL && m.type != MESSAGE_TYPE.TIP_TEXT) {
-      // 未读加1
-      conversation.unreadCount = conversation.unreadCount + 1;
-    }
-    // 是否有人@我（已读、已撤回的消息不再设置）
-    if (!m.selfSend && m.atUserIds && m.status != MESSAGE_STATUS.READED && m.status != MESSAGE_STATUS.RECALL) {
-      if (userId != null && m.atUserIds.indexOf(userId) >= 0) {
-        conversation.atMe = true;
-        if (m.id != null) {
-          conversation.lastAtMessageId = m.id;
-        }
-      }
-      if (m.atUserIds.indexOf(-1) >= 0) {
-        conversation.atAll = true;
-        if (m.id != null) {
-          conversation.lastAtMessageId = m.id;
-        }
-      }
-    }
-    // 撤回消息
-    if (m.type == MESSAGE_TYPE.RECALL) {
-      const recallPayload = JSON.parse(m.content as string);
-      const recallMessageId = Number(recallPayload.id);
-      const recallMessageTip = recallPayload.tip || '';
-      // 会话提示语
-      conversation.lastContent = previewTip(recallMessageTip);
-      conversation.sendNickName = '';
-      // 被撤回的消息
-      let recallMessage = messageMap.get(recallMessageId);
-      if (!recallMessage) {
-        recallMessage = await getDB().findMessageById(recallMessageId, convKey);
-        if (!recallMessage) {
-          continue;
-        }
-        tmpMessages.push(recallMessage);
-      }
-      // 撤回的若是@我消息，清除标记
-      if (conversation.lastAtMessageId == recallMessageId) {
-        conversation.atMe = false;
-        conversation.atAll = false;
-        conversation.lastAtMessageId = -1;
-      }
-      // 改造成一条提示消息
-      recallMessage.status = MESSAGE_STATUS.PENDING;
-      recallMessage.content = recallMessageTip;
-      recallMessage.type = MESSAGE_TYPE.TIP_TEXT;
-    } else if (m.status != MESSAGE_STATUS.RECALL) {
-      // 会话列表内容
-      conversation.lastContent = previewContent(m);
-      // 其他成员发的消息显示发送昵称
-      conversation.sendNickName = m.selfSend ? '' : m.sendNickName;
-    }
+    list.push(m);
   }
-  const conversations = Array.from(conversationMap.values());
-  await getDB().saveConversationAndMessage(conversations, (messages as ChatMessage[]).concat(tmpMessages));
-  chatStore.append(conversations);
+  for (const [groupId, list] of grouped.entries()) {
+    const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.GROUP, groupId);
+    const isNew = !chatStore.conversationMap.has(convKey);
+    if (isNew) {
+      const group = loadGroupInfo(groupId);
+      await chatStore.openChat({
+        type: CONVERSATION_TYPE.GROUP,
+        targetId: group.id,
+        showName: group.showGroupName,
+        headImage: group.headImageThumb,
+        isDnd: group.isDnd,
+        isTop: group.isTop
+      });
+    }
+    await chatStore.mergeOfflineMessages(convKey, list, { isNewConversation: isNew });
+  }
 };
 
 const insertPrivateMessage = async (friend: FriendVO, m: ChatMessage) => {
@@ -437,16 +289,8 @@ const insertPrivateMessage = async (friend: FriendVO, m: ChatMessage) => {
     isDnd: friend.isDnd,
     isTop: friend.isTop
   });
-  // 插入消息
-  await chatStore.insertMessage(convKey, m as ChatMessage);
-  // 通知 chat-box 滚动
-  if (chatStore.isActive(convKey)) {
-    eventBus.emit('newMessage', m);
-  }
-  if (!friend.isDnd && !m.selfSend && m.type != null && isNormal(m.type) && m.status != MESSAGE_STATUS.READED) {
-    // 播放提示音
-    playAudioTip();
-  }
+  // 统一入口：乱序缓冲、去重、顺序释放并自动通知 chat-box
+  await chatStore.receiveMessage(convKey, m as ChatMessage, { source: 'realtime' });
 };
 
 const insertGroupMessage = async (group: GroupVO, m: ChatMessage) => {
@@ -460,17 +304,8 @@ const insertGroupMessage = async (group: GroupVO, m: ChatMessage) => {
     isDnd: group.isDnd,
     isTop: group.isTop
   });
-  // 插入消息
-  await chatStore.insertMessage(convKey, m as ChatMessage);
-  // 通知 chat-box 滚动
-  if (chatStore.isActive(convKey)) {
-    eventBus.emit('newMessage', m);
-  }
-  // 提示音
-  if (!group.isDnd && !m.selfSend && !chatStore.loading && m.type != null && isNormal(m.type) && m.status != MESSAGE_STATUS.READED) {
-    // 播放提示音
-    playAudioTip();
-  }
+  // 统一入口：乱序缓冲、去重、顺序释放并自动通知 chat-box
+  await chatStore.receiveMessage(convKey, m as ChatMessage, { source: 'realtime' });
 };
 
 const handlePrivateMessage = async (m: ChatMessage) => {
@@ -493,8 +328,19 @@ const handlePrivateMessage = async (m: ChatMessage) => {
     }
     return;
   }
-  // 消息撤回
+  // 消息撤回（经统一有序入口处理，避免早于原消息到达时丢失撤回）
   if (m.type == MESSAGE_TYPE.RECALL) {
+    if (!chatStore.conversationMap.has(convKey)) {
+      const friend = loadFriendInfo(friendId);
+      await chatStore.openChat({
+        type: CONVERSATION_TYPE.PRIVATE,
+        targetId: friend.id,
+        showName: friend.nickName,
+        headImage: friend.headImage,
+        isDnd: friend.isDnd,
+        isTop: friend.isTop
+      });
+    }
     await chatStore.recallMessage(convKey, m as ChatMessage);
     return;
   }
@@ -532,12 +378,8 @@ const handlePrivateMessage = async (m: ChatMessage) => {
     rtcPrivateVideoRef.value?.onRTCMessage(m as never);
     return;
   }
-  // 消息插入
+  // 消息插入（去重与乱序缓冲均在 chatStore 统一入口完成）
   if (m.type != null && (isNormal(m.type) || isTip(m.type) || isAction(m.type))) {
-    // 回执丢失时服务端会补推，已经入库的消息不再重复插入
-    if (m.id && !m.selfSend && (await getDB().findMessageById(m.id, convKey))) {
-      return;
-    }
     const friend = loadFriendInfo(friendId);
     await insertPrivateMessage(friend, m);
   }
@@ -565,8 +407,19 @@ const handleGroupMessage = async (m: ChatMessage) => {
     } as ChatMessage);
     return;
   }
-  // 消息撤回
+  // 消息撤回（经统一有序入口处理，避免早于原消息到达时丢失撤回）
   if (m.type == MESSAGE_TYPE.RECALL) {
+    if (!chatStore.conversationMap.has(convKey)) {
+      const group = loadGroupInfo(m.groupId!);
+      await chatStore.openChat({
+        type: CONVERSATION_TYPE.GROUP,
+        targetId: group.id,
+        showName: group.showGroupName,
+        headImage: group.headImageThumb,
+        isDnd: group.isDnd,
+        isTop: group.isTop
+      });
+    }
     await chatStore.recallMessage(convKey, m as ChatMessage);
     return;
   }
@@ -625,6 +478,8 @@ const pullOfflineMessage = () => {
       privateMessagesBuffer.value = [];
       groupMessagesBuffer.value = []; // 关闭加载离线标记
       chatStore.setLoading(false);
+      // 断线恢复与尾部消息校验：补齐未闭环缺口并核对各会话服务端最新序号
+      void chatStore.recoverAfterReconnect();
       // 打印耗时
       const size = (messages[0]?.length || 0) + (messages[1]?.length || 0);
       console.log('加载离线消息耗时:', Date.now() - timeStamp, ',消息数量:', size);
@@ -816,7 +671,33 @@ watch(
   { immediate: true }
 );
 
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && !chatStore.loading && !isExit.value) {
+    const keys = chatStore.conversations.slice(0, 30).map((c) => c.key);
+    if (chatStore.activeConversation && !keys.includes(chatStore.activeConversation.key)) {
+      keys.unshift(chatStore.activeConversation.key);
+    }
+    void chatStore.verifyConversationsTail(keys, false);
+  }
+};
+
 onMounted(() => {
+  chatStore.setOnCommittedAudioHook((convKey, committed, source) => {
+    if (source === 'offline' || chatStore.loading) {
+      return;
+    }
+    const conv = chatStore.conversationMap.get(convKey);
+    if (!conv || conv.isDnd) {
+      return;
+    }
+    const shouldAlert = committed.some(
+      (m) => !m.selfSend && !m.deleted && m.type != null && isNormal(m.type) && m.status != MESSAGE_STATUS.READED
+    );
+    if (shouldAlert) {
+      playAudioTip();
+    }
+  });
+  document.addEventListener('visibilitychange', onVisibilityChange);
   eventBus.on('openUserInfo', onOpenUserInfo);
   eventBus.on('openGroupInfo', onOpenGroupInfo);
   eventBus.on('openFullImage', onOpenFullImage);
@@ -834,6 +715,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  chatStore.setOnCommittedAudioHook(null);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   eventBus.off('openUserInfo', onOpenUserInfo);
   eventBus.off('openGroupInfo', onOpenGroupInfo);
   eventBus.off('openFullImage', onOpenFullImage);

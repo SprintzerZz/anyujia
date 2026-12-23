@@ -85,6 +85,15 @@ im:
     friend-add:
       limit: 20
       window-seconds: 3600
+    message-sync:
+      limit: 30
+      window-seconds: 10
+    group-sync:
+      limit: 500
+      window-seconds: 10
+    message-tail:
+      limit: 30
+      window-seconds: 10
 
 mybatis-plus:
   global-config:

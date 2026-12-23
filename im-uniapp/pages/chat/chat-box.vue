@@ -1098,10 +1098,11 @@ export default {
 					this.loadReaded(this.conversation.targetId)
 				}
 				// 如果用户所在的会话拉到了新的离线消息，需重置会话内的消息，否则新消息会不显示
-				if (chatStore.hasMoreLastMessage) {
+				if (chatStore.hasMoreNextMessage || chatStore.hasMoreLastMessage) {
 					await chatStore.resetMessages(this.conversation.key)
 					this.scrollToBottom();
 				}
+				chatStore.verifyConversationTail(this.conversation.key, true);
 			}
 		}
 	},
@@ -1144,6 +1145,8 @@ export default {
 				// 有时页面渲染得慢，会导致无法正常滚到底部，这里再滚一次
 				setTimeout(() => this.scrollToBottom(), 100);
 			}
+			// 进入会话时执行节流尾部校验，发现尾部静默丢消息时自动补拉
+			chatStore.verifyConversationTail(this.conversation.key);
 			// #ifdef H5
 			this.initHeight = window.innerHeight;
 			// 兼容ios的h5:禁止页面滚动
@@ -1180,6 +1183,7 @@ export default {
 			await chatStore.resetMessages(this.conversation.key)
 			this.scrollToBottom();
 		}
+		chatStore.verifyConversationTail(this.conversation.key);
 	},
 	onUnload() {
 		this.unListenKeyboard();
