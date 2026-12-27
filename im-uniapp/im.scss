@@ -266,3 +266,79 @@ p {
 	margin-block-start: 1em;
 	margin-block-end: 1em;
 }
+
+// 安寓家移动端（iOS HIG 统一栅格与控件）
+.rent-screen, .rent-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	background: #ffffff;
+	font-family: $font-family;
+	color: $im-text-color;
+	font-size: 28rpx;
+	-webkit-font-smoothing: antialiased;
+}
+.rent-screen {
+	height: 100vh;
+	box-sizing: border-box;
+	padding-top: var(--status-bar-height);
+}
+.rent-body { flex: 1; height: 0; min-height: 0; overflow: hidden; }
+.rent-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 24rpx 32rpx 16rpx;
+	font-size: 56rpx;
+	font-weight: 600;
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+	color: $im-text-color;
+}
+.rent-pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8rpx;
+	min-height: 72rpx;
+	padding: 0 28rpx;
+	border-radius: 100rpx;
+	font-weight: 500;
+	font-size: 28rpx;
+	background: $im-color-primary-soft;
+	color: $im-color-primary-ink;
+	transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, background-color 0.16s ease;
+	&.primary { background: $im-color-primary; color: #ffffff; }
+	&.plain { background: $im-bg; color: $im-text-color; }
+	&:active { opacity: 0.82; transform: scale(0.97); }
+}
+.rent-segments {
+	display: flex;
+	margin: 0 32rpx 24rpx;
+	padding: 6rpx;
+	background: rgba(118, 118, 128, 0.12);
+	border-radius: 20rpx;
+	.item-tab {
+		flex: 1;
+		text-align: center;
+		line-height: 60rpx;
+		font-size: 26rpx;
+		font-weight: 400;
+		color: $im-text-color-light;
+		border-radius: 14rpx;
+		transition: background-color 0.18s ease, color 0.18s ease;
+		&.selected {
+			background: #ffffff;
+			color: $im-text-color;
+			font-weight: 600;
+			box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.08), 0 0 0 1rpx rgba(0, 0, 0, 0.04);
+		}
+	}
+}
+button[type="primary"] {
+	border-radius: 100rpx !important;
+	transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+	&::after { border: none; }
+	&:active { transform: scale(0.98); opacity: 0.88; }
+}

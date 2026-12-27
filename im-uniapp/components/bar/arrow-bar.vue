@@ -35,21 +35,39 @@ export default {
 
 <style lang="scss" scoped>
 .arrow-bar {
-	height: 106rpx;
+	position: relative;
+	height: 96rpx;
 	font-size: $im-font-size;
 	color: $im-text-color;
-	background-color: white;
+	background-color: #ffffff;
 	display: flex;
 	align-items: center;
 	padding: 0 32rpx;
+	transition: background-color 0.14s ease;
+
+	&::after {
+		content: "";
+		position: absolute;
+		left: 32rpx;
+		right: 0;
+		bottom: 0;
+		height: 1rpx;
+		background: $im-border-light;
+	}
+
+	&:last-child::after {
+		display: none;
+	}
 
 	&:active {
-		background-color: $im-bg-active;
+		background-color: $im-bg;
 	}
 
 	.icon {
-		font-size: 40rpx;
-		margin-right: 24rpx;
+		font-size: 36rpx;
+		width: 44rpx;
+		margin-right: 20rpx;
+		text-align: center;
 	}
 
 	.title {
@@ -72,5 +90,4 @@ export default {
 		margin-left: 8rpx;
 	}
 }
-
 </style>

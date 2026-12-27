@@ -41,5 +41,6 @@ public interface AppointmentService extends IService<Appointment> {
      *
      * @param status 状态,为空查全部
      */
-    PageVO<AppointmentVO> findAsLandlord(Integer status, Long pageNo, Long pageSize);
+    PageVO<AppointmentVO> findAsLandlord(Integer status, Long pageNo, Long pageSize,
+        Long startTime, Long endTime, Long appointmentId);
 }

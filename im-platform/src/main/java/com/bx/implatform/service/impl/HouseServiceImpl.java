@@ -165,12 +165,13 @@ public class HouseServiceImpl extends ServiceImpl<HouseMapper, House> implements
     }
 
     @Override
-    public PageVO<HouseVO> findMine(Long pageNo, Long pageSize) {
+    public PageVO<HouseVO> findMine(Long pageNo, Long pageSize, Integer status) {
         UserSession session = SessionContext.getSession();
         LambdaQueryWrapper<House> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(House::getLandlordId, session.getUserId());
+        wrapper.eq(status != null, House::getStatus, status);
         wrapper.eq(House::getDeleted, false);
-        wrapper.orderByDesc(House::getUpdatedTime);
+        wrapper.orderByDesc(House::getUpdatedTime, House::getId);
         return toPageVO(this.page(new Page<>(pageNo, pageSize), wrapper));
     }
 
@@ -215,6 +216,15 @@ public class HouseServiceImpl extends ServiceImpl<HouseMapper, House> implements
             wrapper.orderByDesc(House::getId);
         }
         PageVO<HouseVO> page = toPageVO(this.page(new Page<>(dto.getPageNo(), dto.getPageSize()), wrapper));
+        if (!page.getRecords().isEmpty()) {
+            List<Long> ids = page.getRecords().stream().map(HouseVO::getId).toList();
+            Set<Long> favorites = houseFavoriteMapper.selectList(Wrappers.<HouseFavorite>lambdaQuery()
+                .select(HouseFavorite::getHouseId)
+                .eq(HouseFavorite::getUserId, SessionContext.getSession().getUserId())
+                .in(HouseFavorite::getHouseId, ids)).stream()
+                .map(HouseFavorite::getHouseId).collect(Collectors.toSet());
+            page.getRecords().forEach(vo -> vo.setFavorited(favorites.contains(vo.getId())));
+        }
         if (byDistance) {
             page.getRecords().forEach(vo -> {
                 if (!Objects.isNull(vo.getLongitude()) && !Objects.isNull(vo.getLatitude())) {
@@ -276,6 +286,32 @@ public class HouseServiceImpl extends ServiceImpl<HouseMapper, House> implements
     private String layoutText(House house) {
         return String.format("%d室%d厅%d卫", house.getRooms(), house.getHalls(), house.getBaths());
     }
+    @Override
+    public HouseVO chatSummary(Long id) {
+        House house = getById(id);
+        if (house == null || house.getDeleted()) {
+            return null;
+        }
+        boolean owner = house.getLandlordId().equals(SessionContext.getSession().getUserId());
+        if (!owner && !HouseStatus.ONLINE.code().equals(house.getStatus())) {
+            return null;
+        }
+        HouseVO summary = new HouseVO();
+        summary.setId(id);
+        summary.setLandlordId(house.getLandlordId());
+        summary.setStatus(house.getStatus());
+        summary.setTitle(house.getTitle());
+        summary.setCommunity(house.getCommunity());
+        summary.setCoverImage(house.getCoverImage());
+        summary.setPrice(house.getPrice());
+        if (owner) {
+            summary.setCity(house.getCity());
+            summary.setDistrict(house.getDistrict());
+            summary.setAddress(house.getAddress());
+        }
+        return summary;
+    }
+
     @Override
     public HouseVO findById(Long id) {
         UserSession session = SessionContext.getSession();

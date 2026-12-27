@@ -47,6 +47,16 @@
 * **房东与运营管理**：房东资质申请与后台审核、租房数据统计与运营管理视图（`im-web/src/views/RentAdminView.vue`）。
 * **看房与在线签约**：在线预约看房、租赁合同发起/签署（内置手写签名板 `sign-pad` 与服务端 PDF 合同生成 `ContractPdfGenerator`）。
 * **IM 业务融合**：由服务端生成房源卡片、预约卡片与合同卡片消息（`RentMessageSender`，禁止客户端伪造卡片类型），结合站内通知形成完整沟通—看房—签约闭环。
+* **移动端 iPhone 风格 UI 升级与双角色交互（`im-uniapp/` + `im-platform/`）**：
+  * **双角色四栏悬浮底栏**：将原五栏导航重构为四栏磨砂悬浮底栏（`components/rent-tabs/`），已认证房东可在「我的」一键切换角色（租客端：`找房 / 收藏 / 消息 / 我的`；房东端：`房源 / 预约 / 消息 / 我的`），好友与群聊收拢至「消息」页顶部入口，未认证账号仅展示房东认证入口。
+  * **iOS HIG 视觉精修**：收敛为单套 iOS System Neutral 灰阶（`#F2F2F7` 分组底、`#1C1C1E / #636366 / #8E8E93` 标签色、左缩进发丝分隔线与 `#007AFF` 主色），全站 4px 栅格与嵌套圆角对齐，租金/面积/时刻与日历统一 `tabular-nums`，统一四大主 Tab 左对齐大标题与登录/注册/签约页 iOS Inset Grouped 卡片表单，移除焦点光晕与弹跳动效。
+  * **私聊租房上下文与预约闭环**：私聊输入框上方挂载租房上下文组件（`components/chat-rental/`），复用底部预约弹窗（`components/rent-booking/`），房东端支持在会话内确认/拒绝预约、将看房地址填入输入框核对发送及发起签约；预约页支持未来 7 天按日视图与状态筛选。
+  * **后端配套只读与筛选接口**：新增 `GET /house/chat/{id}` 私聊只读房源摘要（不记浏览量与足迹、对非房东屏蔽未上架房源与精确地址）；`GET /house/mine` 支持按 `status` 筛选；`POST /house/search` 批量单次查询当前用户收藏态；`GET /appointment/landlord/list` 支持 `startTime` / `endTime` 左闭右开日历区间与 `appointmentId` 筛选，配套单元测试见 `RentMobileQueryTest`（6 个用例，`im-platform` 全量 68/68 通过）。
+  * **效果预览与交互原型**：见 [移动端 UI 方案与正式效果图说明](docs/design/README.md) · [正式 UI 13 页高清效果图](docs/design/formal-ui.html) · [租客端原型](docs/design/anyujia.html) · [房东端原型](docs/design/landlord.html)。
+
+| 租客端 · 找房首页 | 租客端 · 房源详情 | 房东端 · 看房预约 | 房东端 · 私聊处理 |
+| :---: | :---: | :---: | :---: |
+| ![找房首页](docs/design/formal/tenant-home.png) | ![房源详情](docs/design/formal/tenant-detail.png) | ![看房预约](docs/design/formal/landlord-visits.png) | ![房东私聊](docs/design/formal/landlord-chat.png) |
 
 ### 3. 开放平台（Open Platform · 对接外部 Agent）
 
@@ -104,7 +114,7 @@
 ├── db               # MySQL 基础建表脚本与按模块拆分的增量迁移 SQL
 ├── bench            # 双服务器压测套件与原始数据
 ├── deploy           # Docker / Kubernetes / Nginx 部署配置与旧版 boxbench 压测工具
-└── docs             # 优化报告、压测图表、复现指南与协作模板
+└── docs             # 优化报告、压测图表、复现指南、移动端 UI 方案与协作模板
 ```
 
 ---
@@ -163,7 +173,7 @@ npm run dev
 
 ## 相关文档
 
-* [全部文档](docs/README.md) · [性能优化与压测](docs/optimization/README.md) · [压测复现指南](docs/optimization/guides/BENCHMARK.md)
+* [全部文档](docs/README.md) · [移动端 UI 方案与正式效果图](docs/design/README.md) · [性能优化与压测](docs/optimization/README.md) · [压测复现指南](docs/optimization/guides/BENCHMARK.md)
 * [Web 客户端开发](im-web/README.md) · [Docker / K8s 部署与优雅下线](deploy/README.md)
 
 ---

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>安寓家 · 租客端交互原型</title>
+<link rel="stylesheet" href="prototype.css">
+<header class="between"><div class="row logo"></div><div class="row"><button class="switch" onclick="location.href='landlord.html'">房东端</button><button onclick="document.querySelector('dialog').showModal()">设计说明</button><button class="center" onclick="location.reload()">重置演示</button></div></header>
+<main><article class="phone"></article><article class="phone"></article><article class="phone"></article></main>
+<dialog><div class="between"><h2>安寓家 · 找房优先</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
+<p>每个窗口都可以独立浏览，共享收藏、消息与预约。手机上从找房首页开始，电脑宽屏并排展示三步。</p>
+<h3>找房 → 详情 → 聊天或预约</h3><p>首页先看实景、租金和户型。详情页底部保留两个选择。私聊沿用房源卡片，约看时自动带入当前房源。</p>
+<h3>导航调整</h3><p>建议将收藏移到底栏，方便反复比较。好友和群聊收进消息，预约与合同留在我的。点击顶部「房东端」或从「我的」切换到房东原型。</p>
+<h3>视觉规范</h3><p>以 375 px 宽为基准，页面边距 16 px，主标题 29 px，正文 14–16 px。主操作使用系统蓝 #007AFF 胶囊按钮，次操作用浅蓝底，租金用深色粗体。</p>
+<small>仅供交互评审。数据、地点与人物均为示例，房源照片来自 Unsplash。操作只在本页生效，刷新后重置。</small></dialog>
+<script src="prototype.js"></script>
+<script>
+
+const saved=new Set([1]), bookings=new Map(), sent=homes.map(()=>[]),unread=new Set([0,1]), conversations=new Set([0,1])
+const heart=h=>round('heart','save:'+h.id,saved.has(h.id)?'取消收藏':'收藏','heart '+(saved.has(h.id)?'saved':''))
+const filters=[['杭州','上城','拱墅','西湖','滨江'],['租房方式','整租','合租'],['户型','1室','2室','3室'],['租金','2000 以下','2000–3000','3000–5000','5000 以上'],['最新发布','租金从低到高','租金从高到低']]
+const views=Array.from(document.querySelectorAll('.phone'),(el,i)=>({el,page:['home','detail','chat'][i],id:0,history:[],q:'',f:[0,0,0,0,0],slide:0}))
+function tabs(page){return '<nav class="tabs">'+['找房','收藏','消息','我的'].map((label,i)=>{
+const key=['home','saved','inbox','mine'][i]
+return btn(icon(['home','heart','chat','user'][i])+label+(i==2&&unread.size?`<span class="badge">${unread.size}</span>`:''),'tab:'+key,'tab '+(key==page?'active':''))
+}).join('')+'</nav>'}
+function getList(s){
+if(s.page=='saved')return homes.filter(h=>saved.has(h.id))
+const [city,type,rooms,rent,sort]=s.f
+return homes.filter(h=>(!city||h.area==filters[0][city])&&(!type||h.type==filters[1][type])&&(!rooms||h.rooms==rooms)&&[true,h.price<2000,h.price>=2000&&h.price<3000,h.price>=3000&&h.price<=5000,h.price>5000][rent]&&(title(h)+h.area+h.road).includes(s.q.trim())).sort((a,b)=>sort?(a.price-b.price)*(sort==1?1:-1):a.id-b.id)
+}
+function listing(h){
+return `<div class="post">${btn(`<div class="cover">${photo(h)}</div>
+<div class="between"><h3>${title(h)}</h3>${money(h)}</div>
+<div class="details">${info(h)}</div>
+<div class="row"><span class="tag tint">${h.type}</span><span class="tag">${h.pay}</span><span class="tag">${h.floor}</span></div>`,'detail:'+h.id,'listing')}${heart(h)}</div>`
+}
+function results(s){return getList(s).map(listing).join('')||`<div class="empty">${s.page=='saved'?'还没有收藏房源'+btn('去找房','tab:home','btn secondary'):'暂时没有符合条件的房源'+btn('清空筛选','clear','btn secondary')}</div>`}
+function home(s){
+const option=i=>btn((i==4&&s.f[i]?['','租金升序','租金降序'][s.f[i]]:filters[i][s.f[i]])+icon('down'),'filter:'+i,(i?'':'city ')+(s.f[i]?'accent':''))
+return (s.page=='saved'?'<h1 style="padding:12px 16px 20px">我的收藏</h1>':`<div class="homeTop">
+<div class="between"><div class="row" style="gap:16px"><h1>找房</h1>${option(0)}</div>${btn(icon('map')+'地图找房','map','link map')}</div>
+<label class="search">${icon('search')}<input type="search" value="${esc(s.q)}" placeholder="搜索小区、区域或街道" aria-label="搜索房源"></label>
+<div class="filter">${[1,2,3,4].map(option).join('')}</div></div>`)+`<div class="list scroll">${results(s)}</div>${tabs(s.page)}`
+}
+const verified=icon('verified')+'认证房东'
+const bookButton=(h,cls)=>btn(icon('calendar')+(bookings.has(h.id)?'查看预约':'预约看房'),'book',cls)
+function detail(s,h){
+return `<div class="scroll"><div class="hero">
+${btn(photo(h,s.slide),'slide','','下一张照片')}<div class="between">${round('back','back','返回','glass')}<div class="row">${heart(h)}${round('more','more','更多','glass')}</div></div><span class="count">${s.slide+1} / ${h.images.length}</span></div>
+<div class="paper"><div class="row">${money(h)}<span class="tag tint">${h.pay}</span></div>
+<h1>${h.type} · ${title(h)}</h1>
+${btn(icon('loc')+'杭州 · '+h.area+'区 · '+h.road+icon('next'),'location','row loc muted')}
+<div class="specs">${[h.layout,h.size+'㎡',h.face,h.floor].map((v,i)=>`<div><b>${v}</b><small>${['户型','面积','朝向','楼层'][i]}</small></div>`).join('')}</div>
+<div class="row person">${avatar()}<div class="grow"><div class="row"><h3>${h.owner}</h3><span class="tag tint">${verified}</span></div><small>房东评分 4.9 · 12 条评价</small></div>${btn('租后评价 '+icon('next'),'reviews','link loc')}</div>
+<div class="section"><h3>配套设施</h3><div class="facility">${['wifi','ac','washer','fridge','bed'].map((n,i)=>`<div>${icon(n)}${['宽带','空调','洗衣机','冰箱','床'][i]}</div>`).join('')}</div></div>
+<div class="section"><h3>房源描述</h3><p>${h.desc}</p></div></div></div>
+<div class="row dock">${btn(icon('chat')+'联系房东','chat:'+h.id,'btn secondary grow')}${bookButton(h,'btn grow')}</div>`
+}
+
+const replies=['可以的，下午两点方便吗？','可以，下午我都在，您几点方便？','可以的，下午两点以后都行。','下午三点可以吗？']
+const bubble=(text,out=true)=>`<div class="bubbleRow ${out?'out':''}">${avatar(out)}<div class="bubble">${esc(text)}</div></div>`
+function chat(s,h){
+return bar(`<h3>${h.owner}</h3><small class="center accent">${verified}</small>`,round('more','chatInfo','会话信息'))+`<div class="thread scroll"><div class="timestamp">今天 09:32</div>
+<div class="bubbleRow out">${avatar(true)}${btn(photo(h)+'<h3>'+title(h)+'</h3><div class="muted">'+h.type+' · '+info(h)+'</div><div class="between">'+money(h)+icon('next')+'</div>','detail:'+h.id,'quote')}</div>
+${bubble('您好，这套房子还在租吗？')}${bubble('在的，随时可以约时间看房。',false)}${bubble('明天下午可以看房吗？')}${bubble(replies[h.id],false)}
+${sent[h.id].map(t=>bubble(t)).join('')}</div>
+<div class="tools">${bookButton(h,'center book')}${btn('可否短租？','quick:可否短租？')}${btn('水电怎么算？','quick:水电怎么算？')}</div>
+<form class="row composer">${round('smile','smile','表情')}<input class="grow" aria-label="消息" placeholder="输入消息…" maxlength="500" autocomplete="off">${round('send','send','发送','send')}</form>`
+}
+function item(h,act,desc){return btn(photo(h)+`<div class="grow"><b>${h.name}</b><br><small>${desc}</small></div>`+icon('next'),act+':'+h.id,'line')}
+function inbox(){return `<div class="pad scroll"><div class="between" style="margin:12px 0 22px"><h1>消息</h1>${btn('好友与群聊','friends','link')}</div>${homes.filter(h=>conversations.has(h.id)).map(h=>btn(avatar()+`<div class="grow"><h3>${h.owner} · ${h.name}</h3><small style="display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden">${esc(sent[h.id].at(-1)||replies[h.id])}</small></div>`+(unread.has(h.id)?'<span class="tag tint">未读</span>':''),'chat:'+h.id,'line')).join('')}</div>${tabs('inbox')}`}
+function mine(){return `<div class="scroll pad"><h1 style="margin:12px 0 22px">我的</h1><div class="row person">${avatar(true)}<div><h3>陈小宇</h3><small>租客</small></div></div>${menu('看房预约（'+bookings.size+'）','appointments')+menu('我的合同','contracts')+menu('我的收藏','tab:saved')+menu('系统通知','notices')+menu('切换至房东端','owner')}</div>${tabs('mine')}`}
+function draw(s,retain=false){
+const top=retain?s.el.querySelector('.scroll')?.scrollTop:0
+const draft=retain?s.el.querySelector('.composer input')?.value:''
+s.el.className='phone '+s.page
+s.el.innerHTML=status+({home,saved:home,detail,chat,inbox,mine}[s.page])(s,homes[s.id])
+s.el.querySelector('.scroll').scrollTop=top||0
+if(draft)s.el.querySelector('.composer input').value=draft
+}
+function refresh(s){
+for(const v of views)if(v==s||!v.el.querySelector('.overlay'))draw(v,true)
+}
+function navigate(s,page,id,reset=false){
+if(reset)s.history=[]
+else s.history.push({page:s.page,id:s.id,slide:s.slide,top:s.el.querySelector('.scroll').scrollTop})
+Object.assign(s,{page,id:id??s.id,slide:0})
+if(page=='chat'){conversations.add(s.id);unread.delete(s.id);views.filter(v=>v!==s).forEach(v=>{if(!v.el.querySelector('.overlay'))draw(v,true)})}
+draw(s)
+if(page=='chat'&&sent[s.id].length)s.el.querySelector('.scroll').scrollTop=1e6
+}
+function book(s,h){
+if(bookings.has(h.id))return sheet(s,'看房预约',`<span class="tag tint">待房东确认</span><p>${title(h)}<br>${bookings.get(h.id)}<br>房东 · ${h.owner}</p>${btn('联系房东','chat:'+h.id,'btn wide')+btn('取消预约','cancel:'+h.id,'line')}`)
+const d=new Date();d.setDate(d.getDate()+1);d.setHours(14,0)
+sheet(s,'预约看房',`<h3>${title(h)}</h3><p class="muted">仅模拟预约，请使用示例号码。</p><form class="appointment">
+<label>看房时间<input type="datetime-local" required min="${localDate(new Date())}" value="${localDate(d)}"></label>
+<label>联系电话<input type="tel" inputmode="numeric" pattern="1[0-9]{10}" maxlength="11" required value="10000000000"></label>
+<label>备注（选填）<input placeholder="如需提前联系，请在这里留言" maxlength="255"></label>
+<button type="submit" class="btn wide">提交模拟预约</button></form>`)
+}
+function send(s,msg){
+if(!msg.trim())return toast(s,'请先输入消息')
+sent[s.id].push(msg.trim());s.el.querySelector('.composer input').value=''
+refresh(s);s.el.querySelector('.thread').scrollTop=1e6
+}
+function act(s,action){
+const [a,k,n]=action.split(':'),i=Number(k),h=homes[s.id]
+switch(a){
+case 'close':return close(s)
+case 'tab':return navigate(s,k,0,true)
+case 'detail':case 'chat':
+if(s.page==a&&s.id==i)return close(s)
+return navigate(s,a,i)
+case 'back':{
+const prev=s.history.pop()
+if(!prev)return navigate(s,s.page=='chat'?'detail':'home',s.id,true)
+Object.assign(s,prev);draw(s);s.el.querySelector('.scroll').scrollTop=prev.top;return
+}
+case 'save':
+if(saved.has(i))saved.delete(i);else saved.add(i)
+refresh(s);return toast(s,saved.has(i)?'已加入收藏':'已取消收藏')
+case 'filter':return sheet(s,['选择杭州区域','租房方式','户型','月租金','排序方式'][i],filters[i].map((v,j)=>btn((!j&&i<4?'不限':v)+(s.f[i]==j?icon('tick'):''),'pick:'+i+':'+j,'line '+(s.f[i]==j?'accent':''))).join(''))
+case 'pick':s.f[i]=Number(n);return draw(s)
+case 'clear':s.f.fill(0);s.q='';return draw(s)
+case 'slide':s.slide=(s.slide+1)%h.images.length;return draw(s,true)
+case 'quick':return send(s,k)
+case 'send':return send(s,s.el.querySelector('.composer input').value)
+case 'smile':return sheet(s,'选择表情',['😊','👍','🤝','👌','😄','🙏'].map(v=>btn(v,'emoji:'+v,'tag')).join(' '))
+case 'emoji':close(s);s.el.querySelector('.composer input').value+=k;return
+case 'book':return book(s,h)
+case 'show':s.id=i;return book(s,homes[i])
+case 'cancel':bookings.delete(i);refresh(s);return toast(s,'模拟预约已取消')
+case 'appointments':case 'notices':return sheet(s,a=='notices'?'系统通知':'看房预约',Array.from(bookings,([id,date])=>item(homes[id],'show',date+' · 待确认')).join('')||'<p>暂无预约记录</p>')
+case 'location':return sheet(s,h.name,'<p>浙江省杭州市'+h.area+'区'+h.road+'</p><small>示意地址，原型未接入导航。</small>')
+case 'map':return sheet(s,'地图找房',`<p class="muted">杭州 · 区域示意图</p><div style="background:linear-gradient(30deg,#e5e5ec 48%,#aacfff 48% 55%,#f2f2f7 55%);padding:26px 8px;border-radius:18px;display:grid;grid-template-columns:1fr 1fr;gap:34px 10px">${[2,1,0,3].map(id=>btn(homes[id].area+' '+homes[id].price+' 元','detail:'+id,'btn small')).join('')}</div>`)
+case 'more':return sheet(s,'更多操作',menu('举报房源','report'))
+case 'report':return sheet(s,'举报房源','<p>此处将进入举报流程。原型不会提交举报。</p>')
+case 'reviews':return sheet(s,'租后评价','<p>陈同学 · 5.0<br>采光很好，房东回复也很快。</p><p>小沈 · 4.8<br>家具齐全，搬家比较省心。</p>')
+case 'chatInfo':return sheet(s,h.owner,item(h,'detail',info(h))+menu('看房预约','book'))
+case 'friends':return sheet(s,'好友与群聊','<h3>好友</h3>'+homes.filter(x=>conversations.has(x.id)||bookings.has(x.id)).map(x=>menu(x.owner,'chat:'+x.id)).join('')+'<p>群聊 · 暂未加入群聊</p>')
+case 'owner':return location.href='landlord.html'
+case 'contracts':return sheet(s,'我的合同','<p>暂无合同</p>')
+}
+}
+for(const s of views){
+draw(s)
+s.el.addEventListener('click',e=>{
+if(e.target.matches('.overlay'))close(s)
+const b=e.target.closest('[data-act]')
+if(b){e.preventDefault();act(s,b.dataset.act)}
+})
+s.el.addEventListener('input',e=>{
+if(e.target.type!='search')return
+s.q=e.target.value
+const list=s.el.querySelector('.list');list.innerHTML=results(s);list.scrollTop=0
+})
+s.el.addEventListener('submit',e=>{
+e.preventDefault()
+if(e.target.matches('.composer'))return act(s,'send')
+const time=e.target.querySelector('[type=datetime-local]').value
+if(new Date(time)<=new Date())return toast(s,'请选择未来的时间')
+bookings.set(s.id,time.replace('T',' '));refresh(s);book(s,homes[s.id])
+})
+}
+document.addEventListener('keydown',e=>{if(e.key=='Escape')views.forEach(close)})
+</script>
+</html>

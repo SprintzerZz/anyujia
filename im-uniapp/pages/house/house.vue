@@ -1,54 +1,75 @@
 <template>
-	<view class="tab-page house">
-		<nav-bar :add="isLandlord" @add="onPublish()">找房</nav-bar>
-		<view class="search-bar">
-			<area-picker class="area" allowAll :province="area.province" :city="area.city" :district="area.district"
-				@change="onAreaChange">
-				<view class="area-text">{{ areaText }} ▾</view>
-			</area-picker>
-			<uni-search-bar class="search-input" v-model="query.keyword" radius="100" cancelButton="none" placeholder="搜索标题或小区"
-				@confirm="onSearch()" @clear="onSearch()"></uni-search-bar>
-		</view>
-		<view class="filter-bar">
-			<picker class="filter-item" :range="rentTypeOptions" range-key="label" :value="rentTypeIdx"
-				@change="onFilterChange('rentTypeIdx', $event)">
-				<view class="filter-text" :class="{ active: rentTypeIdx > 0 }">{{ rentTypeIdx > 0 ? rentTypeOptions[rentTypeIdx].label : '方式' }} ▾</view>
-			</picker>
-			<picker class="filter-item" :range="roomsOptions" range-key="label" :value="roomsIdx"
-				@change="onFilterChange('roomsIdx', $event)">
-				<view class="filter-text" :class="{ active: roomsIdx > 0 }">{{ roomsIdx > 0 ? roomsOptions[roomsIdx].label : '户型' }} ▾</view>
-			</picker>
-			<picker class="filter-item" :range="priceOptions" range-key="label" :value="priceIdx"
-				@change="onFilterChange('priceIdx', $event)">
-				<view class="filter-text" :class="{ active: priceIdx > 0 }">{{ priceIdx > 0 ? priceOptions[priceIdx].label : '租金' }} ▾</view>
-			</picker>
-			<picker class="filter-item" :range="sortOptions" range-key="label" :value="sortIdx"
-				@change="onSortChange($event)">
-				<view class="filter-text" :class="{ active: sortIdx > 0 }">{{ sortOptions[sortIdx].label }} ▾</view>
-			</picker>
-			<view class="filter-map" @click="onOpenMap()">
-				<uni-icons type="map" size="18" color="#587ff0"></uni-icons>
-				<text class="filter-map-text">地图</text>
+	<view class="rent-screen">
+		<view v-if="revision && userStore.userInfo.id && userStore.landlordMode === ownerMode" class="rent-body">
+			<owner-list v-if="ownerMode" :revision="revision" :key="userStore.userInfo.id"></owner-list>
+			<view v-else class="rent-panel house">
+				<view class="rent-heading">
+					<text>找房</text>
+					<area-picker class="area" allowAll :province="area.province" :city="area.city" :district="area.district"
+						@change="onAreaChange">
+						<view class="area-text">
+							<text class="area-label">{{ areaText }}</text>
+							<uni-icons type="bottom" size="12" color="#636366"></uni-icons>
+						</view>
+					</area-picker>
+					<view class="rent-pill" @click="onOpenMap()"><uni-icons type="map" size="17" color="#0062cc"></uni-icons>地图找房</view>
+				</view>
+				<view class="search-bar">
+					<uni-search-bar v-model="query.keyword" radius="100" cancelButton="none" bgColor="#f2f2f7"
+						placeholder="搜索小区或房源" @confirm="onSearch()" @clear="onSearch()"></uni-search-bar>
+				</view>
+				<view class="filter-bar">
+					<picker class="filter-item" :range="rentTypeOptions" range-key="label" :value="rentTypeIdx"
+						@change="onFilterChange('rentTypeIdx', $event)">
+						<view class="filter-text" :class="{ active: rentTypeIdx > 0 }">
+							<text class="label">{{ rentTypeIdx > 0 ? rentTypeOptions[rentTypeIdx].label : '租房方式' }}</text>
+							<uni-icons type="bottom" size="11" :color="rentTypeIdx > 0 ? '#007aff' : '#8e8e93'"></uni-icons>
+						</view>
+					</picker>
+					<picker class="filter-item" :range="roomsOptions" range-key="label" :value="roomsIdx"
+						@change="onFilterChange('roomsIdx', $event)">
+						<view class="filter-text" :class="{ active: roomsIdx > 0 }">
+							<text class="label">{{ roomsIdx > 0 ? roomsOptions[roomsIdx].label : '户型' }}</text>
+							<uni-icons type="bottom" size="11" :color="roomsIdx > 0 ? '#007aff' : '#8e8e93'"></uni-icons>
+						</view>
+					</picker>
+					<picker class="filter-item" :range="priceOptions" range-key="label" :value="priceIdx"
+						@change="onFilterChange('priceIdx', $event)">
+						<view class="filter-text" :class="{ active: priceIdx > 0 }">
+							<text class="label">{{ priceIdx > 0 ? priceOptions[priceIdx].label : '租金' }}</text>
+							<uni-icons type="bottom" size="11" :color="priceIdx > 0 ? '#007aff' : '#8e8e93'"></uni-icons>
+						</view>
+					</picker>
+					<picker class="filter-item" :range="sortOptions" range-key="label" :value="sortIdx"
+						@change="onSortChange($event)">
+						<view class="filter-text" :class="{ active: sortIdx > 0 }">
+							<text class="label">{{ sortOptions[sortIdx].label }}</text>
+							<uni-icons type="bottom" size="11" :color="sortIdx > 0 ? '#007aff' : '#8e8e93'"></uni-icons>
+						</view>
+					</picker>
+				</view>
+				<scroll-view class="house-list" scroll-y="true" refresher-enabled="true" :refresher-triggered="refreshing"
+					@refresherrefresh="onRefresh()" @scrolltolower="loadMore()">
+					<view v-for="h in houses" :key="h.id" class="house-wrap">
+						<house-item featured :house="h" @click="onOpenHouse(h)"></house-item>
+					</view>
+					<no-data-tip v-if="!loading && houses.length == 0" tip="暂时没有符合条件的房源"></no-data-tip>
+					<uni-load-more v-else :status="loadStatus"></uni-load-more>
+				</scroll-view>
 			</view>
 		</view>
-		<scroll-view class="house-list" scroll-y="true" refresher-enabled="true" :refresher-triggered="refreshing"
-			@refresherrefresh="onRefresh()" @scrolltolower="loadMore()">
-			<view v-for="h in houses" :key="h.id" class="house-wrap">
-				<house-item :house="h" @click="onOpenHouse(h)"></house-item>
-			</view>
-			<no-data-tip v-if="!loading && houses.length == 0" tip="暂时没有符合条件的房源"></no-data-tip>
-			<uni-load-more v-else :status="loadStatus"></uni-load-more>
-		</scroll-view>
+		<rent-tabs :active="0"></rent-tabs>
 	</view>
 </template>
 
 <script>
-import { userStore } from '@/store/stores.js'
+import rentTab from '@/common/rentTab.js'
 import { RENT_TYPE, getLocation } from '@/common/house.js'
 
 const SORT_NEARBY = 3;
 
 export default {
+	mixins: [rentTab],
 	data() {
 		return {
 			query: {
@@ -57,6 +78,7 @@ export default {
 				pageSize: 10
 			},
 			area: uni.getStorageSync('house_area') || { province: '', city: '', district: '' },
+			requestId: 0,
 			houses: [],
 			total: 0,
 			loading: false,
@@ -141,9 +163,8 @@ export default {
 			this.loadHouses(false);
 		},
 		async loadHouses(reset) {
-			if (this.loading) {
-				return;
-			}
+			if (this.loading && !reset) return;
+			const requestId = ++this.requestId;
 			const price = this.priceOptions[this.priceIdx];
 			const data = {
 				keyword: this.query.keyword,
@@ -167,11 +188,12 @@ export default {
 					method: 'POST',
 					data: data
 				});
+				if (requestId !== this.requestId) return;
 				this.query.pageNo = data.pageNo;
 				this.total = page.total;
 				this.houses = reset ? page.records : this.houses.concat(page.records);
 			} finally {
-				this.loading = false;
+				if (requestId === this.requestId) this.loading = false;
 			}
 		},
 		onOpenHouse(h) {
@@ -179,19 +201,15 @@ export default {
 				url: '/pages/house/house-detail?id=' + h.id
 			})
 		},
-		onPublish() {
-			uni.navigateTo({
-				url: '/pages/house/house-edit'
-			})
-		}
 	},
 	computed: {
 		areaText() {
 			const a = this.area;
 			return a.district || a.city || a.province || '全国';
 		},
-		isLandlord() {
-			return !!userStore.userInfo.isLandlord;
+		searchUser() {
+			if (!this.revision || this.ownerMode || this.userStore.landlordMode) return null;
+			return this.userStore.userInfo.id;
 		},
 		noMore() {
 			return this.houses.length >= this.total;
@@ -203,69 +221,66 @@ export default {
 			return this.noMore ? 'noMore' : 'more';
 		}
 	},
-	onLoad() {
-		this.loadHouses(true);
+	watch: {
+		searchUser: {
+			immediate: true,
+			handler(id) {
+				this.loading = false;
+				this.requestId++;
+				this.houses = [];
+				this.total = 0;
+				if (id) this.loadHouses(true);
+			}
+		}
 	}
 }
 </script>
 
 <style scoped lang="scss">
 .house {
-	.search-bar {
-		display: flex;
+	.area { flex: 1; margin: 0 24rpx; overflow: hidden; }
+	.area-text {
+		display: inline-flex;
 		align-items: center;
-		background: white;
-
-		.area {
-			flex-shrink: 0;
-			max-width: 200rpx;
-			padding-left: 24rpx;
-		}
-
-		.area-text {
-			font-size: $im-font-size-small;
-			color: $im-text-color;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		.search-input {
-			flex: 1;
-		}
+		gap: 6rpx;
+		max-width: 100%;
+		font-size: 30rpx;
+		font-weight: 500;
+		color: $im-text-color;
 	}
-
+	.area-label { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+	.search-bar { padding: 0 16rpx; }
 	.filter-bar {
 		display: flex;
-		background: white;
-		border-bottom: 1rpx solid $im-border;
+		padding: 0 16rpx;
+		background: #ffffff;
+		border-bottom: 1rpx solid $im-border-light;
 
 		.filter-item {
 			flex: 1;
-		}
-
-		.filter-map {
-			display: flex;
-			align-items: center;
-			padding: 0 20rpx;
-
-			.filter-map-text {
-				font-size: $im-font-size-smaller;
-				color: $im-color-primary;
-			}
+			min-width: 0;
 		}
 
 		.filter-text {
-			text-align: center;
-			line-height: 80rpx;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 6rpx;
+			height: 80rpx;
+			padding: 0 8rpx;
 			font-size: $im-font-size-smaller;
+			font-weight: 500;
 			color: $im-text-color-light;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
+
+			.label {
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
 
 			&.active {
 				color: $im-color-primary;
+				font-weight: 600;
 			}
 		}
 	}
@@ -275,7 +290,7 @@ export default {
 		overflow: hidden;
 
 		.house-wrap {
-			margin-bottom: 2rpx;
+			margin: 24rpx 32rpx 40rpx;
 		}
 	}
 }

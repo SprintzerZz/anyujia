@@ -265,7 +265,7 @@ export default {
 					icon: 'none'
 				});
 				setTimeout(() => {
-					if (data.id) {
+					if (data.id || this.fromList) {
 						uni.navigateBack();
 					} else {
 						uni.redirectTo({ url: '/pages/house/house-mine' });
@@ -306,6 +306,7 @@ export default {
 		}
 	},
 	onLoad(options) {
+		this.fromList = options.from === "list";
 		if (options.id) {
 			this.loadHouse(options.id);
 		}

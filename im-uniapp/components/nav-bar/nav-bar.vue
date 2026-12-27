@@ -73,12 +73,14 @@ export default {
 
 <style scoped lang="scss">
 .im-nav-bar {
-	background: $im-bg-linear;
+	background: rgba(255, 255, 255, 0.92);
+	backdrop-filter: blur(20px);
+	border-bottom: 1rpx solid $im-border-light;
 	position: fixed;
 	top: 0;
 	width: 100%;
 	color: $im-text-color;
-	font-size: $im-font-size-large;
+	font-size: $im-font-size-larger;
 	z-index: 99;
 
 	.im-nav-bar-content {
@@ -89,8 +91,9 @@ export default {
 		height: $im-nav-bar-height;
 
 		.title {
+			font-weight: 600;
 			max-width: 500rpx;
-			padding: 0 12rpx;
+			padding: 0 16rpx;
 			box-sizing: border-box;
 			text-align: center;
 			white-space: nowrap;
@@ -104,7 +107,7 @@ export default {
 			height: 100%;
 			display: flex;
 			align-items: center;
-			padding: 12px;
+			padding: 0 24rpx;
 			font-size: 22px;
 			box-sizing: border-box;
 		}
@@ -114,15 +117,14 @@ export default {
 			right: 0;
 			height: 100%;
 			display: flex;
-			padding: 12px;
+			padding: 0 24rpx;
 			align-items: center;
 			box-sizing: border-box;
 
 			.btn-item {
-				margin-left: 8px;
+				margin-left: 16rpx;
 			}
 		}
 	}
-
 }
 </style>

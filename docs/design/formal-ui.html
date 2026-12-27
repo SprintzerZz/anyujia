@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安寓家 · 正式 UI 效果图（im-uniapp）</title>
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --surface: #ffffff;
+    --ink: #1c1c1e;
+    --muted: #68686e;
+    --line: #e5e6ec;
+    --blue: #007aff;
+    --blue-ink: #0063d1;
+    --blue-soft: #e8f2ff;
+    --frame: #16171a;
+    --shadow-card: 0 12px 32px rgba(20, 28, 48, 0.07);
+    --shadow-phone: 0 18px 44px rgba(18, 24, 42, 0.14), 0 2px 6px rgba(18, 24, 42, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(245, 246, 250, 0.86);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 14px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--blue);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+  .brand p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .segmented {
+    display: inline-flex;
+    background: #e7e8ef;
+    padding: 3px;
+    border-radius: 999px;
+  }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  .segmented button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  }
+  .proto-links {
+    display: inline-flex;
+    gap: 8px;
+  }
+  .proto-links a {
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--blue-ink);
+    background: var(--blue-soft);
+    padding: 7px 13px;
+    border-radius: 999px;
+    transition: opacity .15s ease;
+  }
+  .proto-links a:hover { opacity: 0.82; }
+
+  /* Main layout */
+  main {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 28px 28px 64px;
+  }
+
+  .banner {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 20px 24px;
+    margin-bottom: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .banner-copy h2 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .banner-copy p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .banner-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .chip.blue {
+    color: var(--blue-ink);
+    background: var(--blue-soft);
+    border-color: transparent;
+  }
+
+  /* Section */
+  .section {
+    margin-bottom: 44px;
+  }
+  .section.hidden { display: none; }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  .section-head .flow {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  /* Gallery Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 28px 24px;
+  }
+  body.compact .grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 20px 16px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 20px 18px 18px;
+    box-shadow: var(--shadow-card);
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 40px rgba(20, 28, 48, 0.11);
+  }
+
+  .phone-frame {
+    position: relative;
+    width: 100%;
+    max-width: 280px;
+    aspect-ratio: 390 / 844;
+    padding: 9px;
+    border-radius: 38px;
+    background: var(--frame);
+    box-shadow: var(--shadow-phone);
+    cursor: zoom-in;
+    border: 0;
+    display: block;
+    overflow: hidden;
+  }
+  body.compact .phone-frame {
+    max-width: 200px;
+    padding: 6px;
+    border-radius: 28px;
+  }
+  .phone-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 30px;
+    overflow: hidden;
+    background: #fff;
+    position: relative;
+  }
+  body.compact .phone-screen {
+    border-radius: 22px;
+  }
+  .phone-screen img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+
+  .card-info {
+    width: 100%;
+    margin-top: 16px;
+    text-align: left;
+  }
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .step-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue-ink);
+    background: var(--blue-soft);
+    padding: 3px 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    flex: 1;
+  }
+  .card-path {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--bg);
+    padding: 3px 8px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    word-break: break-all;
+  }
+  .card-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  body.compact .card-desc {
+    display: none;
+  }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(15, 18, 26, 0.84);
+    backdrop-filter: blur(12px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .lightbox.open { display: flex; }
+  .lb-shell {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    max-width: 1000px;
+    width: 100%;
+    justify-content: center;
+  }
+  .lb-nav {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 20px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+  }
+  .lb-nav:hover { background: rgba(255, 255, 255, 0.24); }
+  .lb-stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    max-height: 92vh;
+  }
+  .lb-phone {
+    height: min(84vh, 800px);
+    aspect-ratio: 390 / 844;
+    padding: 10px;
+    border-radius: 44px;
+    background: #121316;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  }
+  .lb-phone img {
+    width: 100%;
+    height: 100%;
+    border-radius: 34px;
+    object-fit: cover;
+    display: block;
+    background: #fff;
+  }
+  .lb-meta {
+    max-width: 320px;
+    color: #fff;
+  }
+  .lb-meta .step-tag {
+    background: rgba(0, 122, 255, 0.25);
+    color: #8cc4ff;
+    display: inline-block;
+    margin-bottom: 10px;
+  }
+  .lb-meta h3 {
+    margin: 0 0 10px;
+    font-size: 22px;
+  }
+  .lb-meta code {
+    display: inline-block;
+    font-size: 12px;
+    color: #cfd4e2;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 5px 10px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+  }
+  .lb-meta p {
+    margin: 0 0 18px;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d6dae6;
+  }
+  .lb-close {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .lb-close:hover { background: rgba(255, 255, 255, 0.24); }
+  .lb-counter {
+    font-size: 12px;
+    color: #9ba3b8;
+  }
+
+  @media (max-width: 720px) {
+    .topbar-inner, main { padding-left: 16px; padding-right: 16px; }
+    .lb-nav { display: none; }
+    .lb-phone { height: min(68vh, 620px); }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">安</div>
+        <div>
+          <h1>安寓家 · 正式 UI 效果图</h1>
+          <p>由 im-uniapp 真实编译渲染（390×844 @2x Retina）</p>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="segmented" id="roleFilter" role="tablist" aria-label="视角筛选">
+          <button class="active" data-filter="all">全部（13）</button>
+          <button data-filter="tenant">租客与登录（8）</button>
+          <button data-filter="landlord">房东端（5）</button>
+        </div>
+        <div class="segmented" id="densityToggle" aria-label="视图密度">
+          <button class="active" data-density="normal">标准视图</button>
+          <button data-density="compact">紧凑总览</button>
+        </div>
+        <div class="proto-links">
+          <a href="./anyujia.html">租客原型</a>
+          <a href="./landlord.html">房东原型</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="banner">
+      <div class="banner-copy">
+        <h2>与 <code>im-uniapp/</code> 正式代码 100% 一致的实拍效果图</h2>
+        <p>以下全部页面均直接从当前 <code>im-uniapp</code> Vue 3 H5 编译产物运行截屏生成，真实反映悬浮四栏底栏、双角色切换、私聊租房上下文、预约日历及组件间距与配色。点击任意手机画面可高清放大查看，支持键盘左右键切换。</p>
+      </div>
+      <div class="banner-meta">
+        <span class="chip blue">主色 #007AFF</span>
+        <span class="chip">390 × 844 px · 2x</span>
+        <span class="chip">uni-app Vue 3</span>
+      </div>
+    </section>
+
+    <section class="section" data-group="tenant">
+      <div class="section-head">
+        <h2>登录与租客端 · 正式 UI（8 页）</h2>
+        <span class="flow">登录 → 找房首页 → 房源详情 → 预约看房 → 私聊房东 → 收藏 / 消息 / 我的</span>
+      </div>
+      <div class="grid" id="tenantGrid"></div>
+    </section>
+
+    <section class="section" data-group="landlord">
+      <div class="section-head">
+        <h2>房东端 · 正式 UI（5 页）</h2>
+        <span class="flow">我的房源 → 看房预约（按日）→ 私聊处理与填写地址 → 发起签约 → 我的（房东模式）</span>
+      </div>
+      <div class="grid" id="landlordGrid"></div>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="高清预览">
+    <button class="lb-close" id="lbClose">关闭 (Esc)</button>
+    <div class="lb-shell">
+      <button class="lb-nav" id="lbPrev" aria-label="上一页">‹</button>
+      <div class="lb-stage">
+        <div class="lb-phone"><img id="lbImg" alt=""></div>
+        <div class="lb-meta">
+          <span class="step-tag" id="lbStep"></span>
+          <h3 id="lbTitle"></h3>
+          <code id="lbPath"></code>
+          <p id="lbDesc"></p>
+          <div class="lb-counter" id="lbCounter"></div>
+        </div>
+      </div>
+      <button class="lb-nav" id="lbNext" aria-label="下一页">›</button>
+    </div>
+  </div>
+
+<script>
+const screens = [
+  {
+    group: 'tenant', step: '00 · 账号登录', title: '登录页',
+    path: 'pages/login/login.vue',
+    img: './formal/auth-login.png',
+    desc: 'iOS Grouped Inset 浅灰底与纯白圆角表单卡，去除光晕与弹跳动画，左对齐产品大标题与发丝分隔输入行。'
+  },
+  {
+    group: 'tenant', step: '01 · 租客端', title: '找房首页',
+    path: 'pages/house/house.vue + house-item.vue',
+    img: './formal/tenant-home.png',
+    desc: '顶部标题+区域选择+地图找房胶囊，圆角搜索框与四维筛选栏，大图实景房源卡片带收藏爱心，底部悬浮四栏导航。'
+  },
+  {
+    group: 'tenant', step: '02 · 租客端', title: '房源详情',
+    path: 'pages/house/house-detail.vue',
+    img: './formal/tenant-detail.png',
+    desc: '顶部半透明毛玻璃返回/收藏/举报按钮，月租与押付标签、地址、四格户型参数、认证房东评分、配套设施、租后评价，底部固定「联系房东」与「预约看房」。'
+  },
+  {
+    group: 'tenant', step: '03 · 租客端', title: '预约看房弹窗',
+    path: 'components/rent-booking/rent-booking.vue',
+    img: './formal/tenant-booking.png',
+    desc: '详情页与私聊共用的圆角底部预约表单，带顶部拖条、看房时间选择、手机号校验与选填备注。'
+  },
+  {
+    group: 'tenant', step: '04 · 租客端', title: '私聊房东',
+    path: 'pages/chat/chat-box.vue + chat-rental.vue',
+    img: './formal/tenant-chat.png',
+    desc: '蓝色发出/浅灰接收圆角气泡、消息流中的房源卡片，输入框上方挂载只读房源摘要与「预约看房 / 水电怎么算？ / 快捷回复」胶囊，右侧圆形 ↑ 发送键。'
+  },
+  {
+    group: 'tenant', step: '05 · 租客端', title: '我的收藏',
+    path: 'pages/house/library.vue + saved-list.vue',
+    img: './formal/tenant-saved.png',
+    desc: '底栏第 2 项直达收藏列表，复用大图房源卡片并实时同步首页与详情页的收藏状态。'
+  },
+  {
+    group: 'tenant', step: '06 · 租客端', title: '消息列表',
+    path: 'pages/chat/chat.vue',
+    img: './formal/tenant-messages.png',
+    desc: '收拢「好友」「群聊」至顶部胶囊入口，下方展示私聊会话列表、最新消息摘要与未读角标。'
+  },
+  {
+    group: 'tenant', step: '07 · 租客端', title: '我的（租客模式）',
+    path: 'pages/mine/mine.vue',
+    img: './formal/mine-tenant.png',
+    desc: '圆角卡片分组布局，保留全部 IM 与租房入口；已认证房东展示「切换至房东端」卡片，未认证用户仅显示房东认证申请入口。'
+  },
+  {
+    group: 'landlord', step: '08 · 房东端', title: '我的房源',
+    path: 'components/owner-list/owner-list.vue',
+    img: './formal/landlord-houses.png',
+    desc: '顶部「+ 发布房源」主按钮，分段筛选全部/已上架/待审核/已驳回/已下架；卡片展示状态徽标、更多管理菜单、编辑房源、发起签约或重新上架。'
+  },
+  {
+    group: 'landlord', step: '09 · 房东端', title: '看房预约（按日视图）',
+    path: 'components/visit-list/visit-list.vue + visit-actions.vue',
+    img: './formal/landlord-visits.png',
+    desc: '默认定位当天，支持未来 7 天切换与「全部日期」切换、状态筛选、一键联系租客、拨打/复制电话及待确认预约的拒绝/确认操作。'
+  },
+  {
+    group: 'landlord', step: '10 · 房东端', title: '私聊租客（预约处理 & 填写地址）',
+    path: 'pages/chat/chat-box.vue + chat-rental.vue',
+    img: './formal/landlord-chat.png',
+    desc: '私聊内展示看房预约卡片与只读房源摘要，支持直接确认/拒绝预约、点击「填写地址」先填入输入框核对后发送，以及快捷回复与发起签约。'
+  },
+  {
+    group: 'landlord', step: '11 · 房东端', title: '发起签约',
+    path: 'pages/house/contract-create.vue',
+    img: './formal/landlord-contract.png',
+    desc: '从房东房源或私聊进入，自动带入关联房源与咨询/预约候选租客，保留完整租金、押金、租期与签名流程。'
+  },
+  {
+    group: 'landlord', step: '12 · 房东端', title: '我的（房东模式）',
+    path: 'pages/mine/mine.vue',
+    img: './formal/mine-landlord.png',
+    desc: '切换至房东端后显示「认证房东」状态条与「切换至租客端」按钮，自动隐藏租客专属的收藏/足迹菜单，合同与预约入口自动切到房东视角。'
+  }
+];
+
+function renderCards(group, targetId) {
+  const host = document.getElementById(targetId);
+  host.innerHTML = screens
+    .map((s, idx) => ({ ...s, idx }))
+    .filter(s => s.group === group)
+    .map(s => `
+      <article class="card">
+        <button class="phone-frame" type="button" data-open="${s.idx}" aria-label="放大查看 ${s.title}">
+          <div class="phone-screen">
+            <img src="${s.img}" alt="${s.title}">
+          </div>
+        </button>
+        <div class="card-info">
+          <div class="card-title-row">
+            <h3 class="card-title">${s.title}</h3>
+            <span class="step-tag">${s.step}</span>
+          </div>
+          <div class="card-path">${s.path}</div>
+          <p class="card-desc">${s.desc}</p>
+        </div>
+      </article>
+    `).join('');
+}
+
+renderCards('tenant', 'tenantGrid');
+renderCards('landlord', 'landlordGrid');
+
+// Role filter
+document.getElementById('roleFilter').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-filter]');
+  if (!btn) return;
+  document.querySelectorAll('#roleFilter button').forEach(b => b.classList.toggle('active', b === btn));
+  const f = btn.dataset.filter;
+  document.querySelectorAll('.section[data-group]').forEach(sec => {
+    sec.classList.toggle('hidden', f !== 'all' && sec.dataset.group !== f);
+  });
+});
+
+// Density toggle
+document.getElementById('densityToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-density]');
+  if (!btn) return;
+  document.querySelectorAll('#densityToggle button').forEach(b => b.classList.toggle('active', b === btn));
+  document.body.classList.toggle('compact', btn.dataset.density === 'compact');
+});
+
+// Lightbox
+let currentIdx = 0;
+const lb = document.getElementById('lightbox');
+const showLightbox = (idx) => {
+  currentIdx = (idx + screens.length) % screens.length;
+  const s = screens[currentIdx];
+  document.getElementById('lbImg').src = s.img;
+  document.getElementById('lbImg').alt = s.title;
+  document.getElementById('lbStep').textContent = s.step;
+  document.getElementById('lbTitle').textContent = s.title;
+  document.getElementById('lbPath').textContent = s.path;
+  document.getElementById('lbDesc').textContent = s.desc;
+  document.getElementById('lbCounter').textContent = `${currentIdx + 1} / ${screens.length} · 方向键 ← → 切换`;
+  lb.classList.add('open');
+};
+const closeLightbox = () => lb.classList.remove('open');
+
+document.addEventListener('click', (e) => {
+  const openBtn = e.target.closest('[data-open]');
+  if (openBtn) showLightbox(Number(openBtn.dataset.open));
+  if (e.target === lb) closeLightbox();
+});
+document.getElementById('lbClose').addEventListener('click', closeLightbox);
+document.getElementById('lbPrev').addEventListener('click', () => showLightbox(currentIdx - 1));
+document.getElementById('lbNext').addEventListener('click', () => showLightbox(currentIdx + 1));
+document.addEventListener('keydown', (e) => {
+  if (!lb.classList.contains('open')) return;
+  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'ArrowLeft') showLightbox(currentIdx - 1);
+  if (e.key === 'ArrowRight') showLightbox(currentIdx + 1);
+});
+</script>
+</body>
+</html>

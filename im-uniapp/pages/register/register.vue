@@ -3,29 +3,29 @@
 		<!-- 主要内容区域 -->
 		<view class="content">
 			<!-- Logo和标题区域 -->
-			<view class="header" @longpress.prevent="onLongPressHeader()">
-				<view class="title"> 用户注册 </view>
-				<view class="subtitle">创建您的账号，开始精彩旅程</view>
+			<view class="header">
+				<view class="title">注册账号</view>
+				<view class="subtitle">创建安寓家账号，开始找房与联系房东</view>
 			</view>
 
 			<!-- 表单区域 -->
 			<view class="form-container">
-				<view class="form">
+				<view class="form-card">
 					<!-- 用户名输入 -->
 					<view class="form-item" :class="{'focused': userNameFocused}">
 						<view class="icon-wrapper">
 							<view class="icon iconfont icon-username"></view>
 						</view>
-						<input class="input" type="text" v-model="dataForm.userName" placeholder="请填写用户名"
+						<input class="input" type="text" v-model="dataForm.userName" placeholder="用户名"
 							@focus="userNameFocused = true" @blur="userNameFocused = false" />
 					</view>
-					
-					<!-- 用户名输入 -->
+
+					<!-- 昵称输入 -->
 					<view class="form-item" :class="{'focused': nickNameFocused}">
 						<view class="icon-wrapper">
 							<view class="icon iconfont icon-username"></view>
 						</view>
-						<input class="input" type="text" v-model="dataForm.nickName" placeholder="请填写昵称"
+						<input class="input" type="text" v-model="dataForm.nickName" placeholder="昵称"
 							@focus="nickNameFocused = true" @blur="nickNameFocused = false" />
 					</view>
 
@@ -35,7 +35,7 @@
 							<view class="icon iconfont icon-pwd"></view>
 						</view>
 						<input class="input" :type="isShowPwd?'text':'password'" v-model="dataForm.password"
-							placeholder="请设置密码" @focus="passwordFocused = true" @blur="passwordFocused = false" />
+							placeholder="设置密码" @focus="passwordFocused = true" @blur="passwordFocused = false" />
 						<view class="icon-suffix iconfont" :class="isShowPwd?'icon-pwd-show':'icon-pwd-hide'"
 							@click="onSwitchShowPwd"></view>
 					</view>
@@ -51,22 +51,22 @@
 						<view class="icon-suffix iconfont" :class="isShowConfirmPwd?'icon-pwd-show':'icon-pwd-hide'"
 							@click="onSwitchShowConfirmPwd"></view>
 					</view>
+				</view>
 
-					<!-- 注册按钮 -->
-					<button class="submit-btn" @click="submit" type="primary">
-						<view class="btn-content">
-							<text class="btn-text">注册并登录</text>
-						</view>
-					</button>
+				<!-- 注册按钮 -->
+				<button class="submit-btn" @click="submit" type="primary">
+					<view class="btn-content">
+						<text class="btn-text">注册并登录</text>
+					</view>
+				</button>
 
-					<!-- 底部导航 -->
-					<view class="nav-tool-bar">
-						<view class="nav-login">
-							<navigator url="/pages/login/login" class="login-link">
-								<text class="login-text">已有账号？</text>
-								<text class="login-highlight">立即登录</text>
-							</navigator>
-						</view>
+				<!-- 底部导航 -->
+				<view class="nav-tool-bar">
+					<view class="nav-login">
+						<navigator url="/pages/login/login" class="login-link">
+							<text class="login-text">已有账号？</text>
+							<text class="login-highlight">返回登录</text>
+						</navigator>
 					</view>
 				</view>
 			</view>
@@ -150,14 +150,14 @@ export default {
 				data: loginForm,
 				method: 'POST'
 			}).then((loginInfo) => {
-				console.log("登录成功,自动跳转到聊天页面...")
+				console.log("登录成功,自动跳转到租房首页...")
 				uni.setStorageSync("userName", loginForm.userName);
 				uni.setStorageSync("loginInfo", loginInfo);
 				// 调用App.vue的初始化方法
-				getApp().init()
-				// 跳转到聊天页面   
+				getApp().$vm.init()
+				// 跳转到租房首页
 				uni.switchTab({
-					url: "/pages/chat/chat"
+					url: "/pages/house/house"
 				})
 			})
 			// 清理数据，防止缓存未失效
@@ -169,152 +169,134 @@ export default {
 
 <style lang="scss" scoped>
 .register {
+	min-height: 100vh;
+	background: $im-bg;
 	display: flex;
 	flex-direction: column;
-	position: relative;
-	overflow: hidden;
+	box-sizing: border-box;
 
-	// 主要内容区域
 	.content {
 		flex: 1;
-		position: relative;
 		display: flex;
 		flex-direction: column;
-		margin-top: 120rpx;
+		margin-top: 96rpx;
 		// #ifdef APP
-		margin-top: calc(120rpx + var(--status-bar-height));
+		margin-top: calc(96rpx + var(--status-bar-height));
 		// #endif
-		padding: 0 60rpx;
+		padding: 0 32rpx;
 	}
 
-	// 头部区域
 	.header {
-		text-align: center;
-		padding: 80rpx 0;
+		padding: 32rpx 16rpx 40rpx;
 
 		.title {
-			color: $im-color-primary;
-			font-size: 48rpx;
-			font-weight: 700;
-			margin-bottom: 20rpx;
-			letter-spacing: 2rpx;
+			color: $im-text-color;
+			font-size: 56rpx;
+			font-weight: 600;
+			letter-spacing: -0.02em;
+			margin-bottom: 12rpx;
 		}
 
 		.subtitle {
 			color: $im-text-color-light;
 			font-size: 28rpx;
-			opacity: 0.8;
+			line-height: 1.5;
 		}
 	}
 
-	// 表单容器
 	.form-container {
 		display: flex;
 		flex-direction: column;
 	}
 
-	// 表单样式
-	.form {
-		height: 830rpx;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
+	.form-card {
+		background: #ffffff;
+		border-radius: 28rpx;
+		overflow: hidden;
+		margin-bottom: 40rpx;
 
 		.form-item {
 			position: relative;
 			display: flex;
 			align-items: center;
-			padding: 0 30rpx;
-			height: 100rpx;
-			margin: 14rpx 0;
-			border-radius: 25rpx;
-			background: rgba(255, 255, 255, 0.9);
-			border: 2rpx solid transparent;
-			box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.05);
-			transition: all 0.3s ease;
+			padding: 0 32rpx;
+			height: 104rpx;
+			background: #ffffff;
 
-			&.focused {
-				border-color: $im-color-primary;
-				box-shadow: 0 8rpx 32rpx rgba($im-color-primary, 0.15);
-				transform: translateY(-2rpx);
+			&::after {
+				content: "";
+				position: absolute;
+				left: 32rpx;
+				right: 0;
+				bottom: 0;
+				height: 1rpx;
+				background: $im-border-light;
+			}
+
+			&:last-child::after {
+				display: none;
 			}
 
 			.icon-wrapper {
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				width: 60rpx;
-				height: 60rpx;
-				margin-right: 30rpx;
-				border-radius: 50%;
-				background: $im-bg-active;
-				transition: all 0.3s ease;
+				width: 44rpx;
+				height: 44rpx;
+				margin-right: 20rpx;
 
 				.icon {
 					font-size: 32rpx;
-					color: $im-color-primary;
-					font-weight: bold;
+					color: $im-text-color-lighter;
+					transition: color 0.16s ease;
 				}
 			}
 
-			&.focused .icon-wrapper {
-				transform: scale(1.1);
+			&.focused .icon-wrapper .icon {
+				color: $im-color-primary;
 			}
 
 			.input {
 				flex: 1;
-				font-size: 32rpx;
-				color: #333;
+				font-size: 30rpx;
+				color: $im-text-color;
 				background: transparent;
 				border: none;
 				outline: none;
 
 				&::placeholder {
-					color: $im-text-color-light;
+					color: $im-text-color-lighter;
 					font-size: 30rpx;
 				}
 			}
 
 			.icon-suffix {
-				font-size: 36rpx;
-				padding: 10rpx;
+				font-size: 34rpx;
+				color: $im-text-color-lighter;
+				padding: 12rpx;
 			}
 		}
 	}
 
-	// 注册按钮
 	.submit-btn {
-		height: 100rpx;
-		border-radius: 50rpx;
+		height: 96rpx;
+		border-radius: 96rpx;
 		border: none;
-		transition: all 0.3s ease;
-		overflow: hidden;
-		position: relative;
 		width: 100%;
-		margin-top: 50rpx;
-
-		&:active {
-			transform: translateY(2rpx);
-		}
 
 		.btn-content {
 			display: flex;
 			align-items: center;
 			justify-content: center;
 			height: 100%;
-			color: white;
+			color: #ffffff;
 			font-size: $im-font-size-large;
 			font-weight: 600;
-
-			.btn-text {
-				margin-right: 10rpx;
-			}
 		}
 	}
 
-	// 底部导航
 	.nav-tool-bar {
-		padding: 40rpx 0 60rpx;
+		padding: 32rpx 16rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -334,12 +316,7 @@ export default {
 				.login-highlight {
 					color: $im-color-primary;
 					font-size: $im-font-size-small;
-					font-weight: 600;
-					transition: all 0.3s ease;
-
-					&:active {
-						opacity: 0.7;
-					}
+					font-weight: 500;
 				}
 			}
 		}

@@ -69,9 +69,10 @@ public class HouseController {
 
     @GetMapping("/mine")
     @Operation(summary = "我发布的房源", description = "分页查询我发布的房源")
-    public Result<PageVO<HouseVO>> findMine(@Min(1) @RequestParam(defaultValue = "1") Long pageNo,
+    public Result<PageVO<HouseVO>> findMine(@RequestParam(required = false) @Min(0) @Max(3) Integer status,
+        @Min(1) @RequestParam(defaultValue = "1") Long pageNo,
         @Min(1) @Max(50) @RequestParam(defaultValue = "10") Long pageSize) {
-        return ResultUtils.success(houseService.findMine(pageNo, pageSize));
+        return ResultUtils.success(houseService.findMine(pageNo, pageSize, status));
     }
 
     @PostMapping("/search")
@@ -84,6 +85,12 @@ public class HouseController {
     @Operation(summary = "地图找房", description = "查询地图可视区域内的已上架房源")
     public Result<List<HouseMapVO>> findForMap(@Valid @RequestBody HouseMapQueryDTO dto) {
         return ResultUtils.success(houseService.findForMap(dto));
+    }
+
+    @GetMapping("/chat/{id}")
+    @Operation(summary = "私聊房源摘要，不记录浏览足迹")
+    public Result<HouseVO> chatSummary(@NotNull @PathVariable Long id) {
+        return ResultUtils.success(houseService.chatSummary(id));
     }
 
     @GetMapping("/find/{id}")

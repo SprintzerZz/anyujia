@@ -28,26 +28,27 @@ export default {
 
 <style lang="scss" scoped>
 .btn-bar {
-	height: 106rpx;
-	background-color: #fff;
+	height: 96rpx;
+	background-color: #ffffff;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	color: $im-text-color;
+	transition: background-color 0.14s ease;
 
 	&:active {
-		background-color: $im-bg-active;
+		background-color: $im-bg;
 	}
 
 	.icon {
-		font-size: 40rpx;
-		font-weight: 600;
-		margin-right: 10rpx;
+		font-size: 36rpx;
+		font-weight: 500;
+		margin-right: 12rpx;
 	}
 
 	.title {
 		font-size: $im-font-size;
-		font-weight: 600;
+		font-weight: 500;
 	}
 
 	&.primary {
@@ -58,5 +59,4 @@ export default {
 		color: $im-color-danger;
 	}
 }
-
 </style>

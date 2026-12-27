@@ -67,8 +67,10 @@ public class AppointmentController {
     @GetMapping("/landlord/list")
     @Operation(summary = "我收到的预约", description = "房东视角的预约列表")
     public Result<PageVO<AppointmentVO>> findAsLandlord(@RequestParam(required = false) Integer status,
+        @RequestParam(required = false) Long startTime, @RequestParam(required = false) Long endTime,
+        @RequestParam(required = false) Long appointmentId,
         @Min(1) @RequestParam(defaultValue = "1") Long pageNo,
         @Min(1) @Max(50) @RequestParam(defaultValue = "10") Long pageSize) {
-        return ResultUtils.success(appointmentService.findAsLandlord(status, pageNo, pageSize));
+        return ResultUtils.success(appointmentService.findAsLandlord(status, pageNo, pageSize, startTime, endTime, appointmentId));
     }
 }

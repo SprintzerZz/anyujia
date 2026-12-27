@@ -34,6 +34,8 @@
 						</view>
 					</scroll-view>
 				</view>
+				<chat-rental v-if="isPrivate && rental && !showRecord" :key="rental.key" :context="rental"
+					:peer="conversation.targetId" :revision="rentRevision" @insert="insertReply"></chat-rental>
 				<view class="send-bar">
 					<view v-if="!showRecord" class="iconfont icon-voice-circle" @click="onRecorderInput()"></view>
 					<view v-else class="iconfont icon-keyboard" @click="onKeyboardInput()"></view>
@@ -46,7 +48,7 @@
 					<view v-if="isGroup" class="iconfont icon-at" @click="openAtBox()"></view>
 					<view class="iconfont icon-emoji" @click="onShowEmoChatTab()"></view>
 					<view v-if="isEmpty&&!atUserIds.length" class="iconfont icon-add" @click="onShowToolsChatTab()"></view>
-					<button v-else class="btn-send" type="primary" @touchend.prevent="sendTextMessage()" size="mini">发送</button>
+					<button v-else class="btn-send" type="primary" @click="sendTextMessage()" size="mini" aria-label="发送">↑</button>
 					<view class="chat-editer-mask" v-if="notAllowInputTip">
 						<text class="icon iconfont icon-warning-circle-empty"></text>
 						<text>{{ notAllowInputTip }}</text>
@@ -161,6 +163,8 @@ export default {
 			reqQueue: [], // 请求队列
 			isSending: false, // 是否正在发送请求
 			isShowKeyBoard: false, // 键盘是否正在弹起 
+			rentContext: null,
+			rentRevision: 0,
 			editorCtx: null, // 编辑器上下文
 			isEmpty: true, // 编辑器是否为空
 			isFocus: false, // 编辑器是否焦点
@@ -302,6 +306,10 @@ export default {
 			} else {
 				return this.conversation.showName;
 			}
+		},
+		insertReply(text) {
+			if (!this.editorCtx || this.notAllowInputTip) return;
+			this.editorCtx.insertText({ text });
 		},
 		sendTextMessage() {
 			this.editorCtx.getContents({
@@ -1036,6 +1044,25 @@ export default {
 			}
 			return title;
 		},
+		rental() {
+			if (!this.isPrivate) return null;
+			const { HOUSE_CARD, APPOINTMENT_CARD } = this.$enums.MESSAGE_TYPE;
+			// 从房源或预约进入时优先使用明确选择的房源，避免同一会话串房。
+			const context = this.rentContext;
+			if (context && !context.appointmentId) return context;
+			for (let i = this.messages.length - 1; i >= 0; i--) {
+				const m = this.messages[i];
+				if (m.deleted || ![HOUSE_CARD, APPOINTMENT_CARD].includes(m.type)) continue;
+				try {
+					const card = JSON.parse(m.content);
+					if (context && card.appointmentId != context.appointmentId) continue;
+					if (card.houseId) return {
+						key: String(m.localId), houseId: card.houseId, appointmentId: card.appointmentId
+					};
+				} catch { /* 忽略旧版无效卡片 */ }
+			}
+			return context;
+		},
 		messages() {
 			return chatStore.messages;
 		},
@@ -1107,6 +1134,9 @@ export default {
 		}
 	},
 	onLoad(options) {
+		if (options.houseId) {
+			this.rentContext = { key: options.houseId, houseId: options.houseId, appointmentId: options.appointmentId };
+		}
 		// 聊天数据
 		chatStore.setActive(options.convKey);
 		this.conversation = chatStore.activeConversation;
@@ -1168,6 +1198,7 @@ export default {
 		});
 	},
 	async onShow() {
+		this.rentRevision++;
 		// 防止热更新时出现白屏
 		if (!this.isPageReady) {
 			uni.switchTab({ url: "/pages/chat/chat" })
@@ -1292,16 +1323,15 @@ export default {
 			position: relative;
 			display: flex;
 			align-items: center;
-			padding: 10rpx;
-			border-top: $im-border solid 1px;
-			background-color: $im-bg;
-			min-height: 80rpx;
-			padding-bottom: 14rpx;
+			padding: 12rpx 16rpx calc(16rpx + env(safe-area-inset-bottom));
+			border-top: 1rpx solid $im-border-light;
+			background-color: rgba(255, 255, 255, 0.96);
+			min-height: 88rpx;
 
 			.iconfont {
-				font-size: 60rpx;
-				margin: 0 10rpx;
-				color: $icon-color;
+				font-size: 56rpx;
+				margin: 0 8rpx;
+				color: $im-text-color-light;
 			}
 
 			.chat-record {
@@ -1311,12 +1341,13 @@ export default {
 			.send-text {
 				flex: 1;
 				overflow: auto;
-				padding: 14rpx 20rpx;
-				background-color: #fff;
-				border-radius: 8rpx;
+				padding: 14rpx 24rpx;
+				background-color: $im-bg;
+				border: 1rpx solid $im-border-light;
+				border-radius: 40rpx;
 				font-size: $im-font-size;
 				box-sizing: border-box;
-				margin: 0 10rpx;
+				margin: 0 12rpx;
 				position: relative;
 
 				.send-text-area {
@@ -1325,11 +1356,17 @@ export default {
 					min-height: 40rpx;
 					max-height: 200rpx;
 					font-size: 30rpx;
+					color: $im-text-color;
 				}
 			}
 
 			.btn-send {
-				margin: 5rpx;
+				width: 72rpx;
+				height: 72rpx;
+				padding: 0;
+				line-height: 72rpx;
+				font-weight: 600;
+				margin: 4rpx;
 			}
 
 			.chat-editer-mask {

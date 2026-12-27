@@ -393,8 +393,8 @@ export default {
 					.message-text {
 						position: relative;
 						line-height: 1.6;
-						padding: 16rpx 20rpx 16rpx 16rpx;
-						background: white;
+						padding: 18rpx 28rpx;
+						background: #e9e9eb;
 						color: $im-text-color;
 						font-size: $im-font-size;
 						text-align: left;
@@ -404,7 +404,7 @@ export default {
 						word-break: break-word;
 						white-space: pre-line;
 						overflow: visible;
-						border-radius: 20rpx;
+						border-radius: 42rpx 42rpx 42rpx 12rpx;
 						margin-left: 8rpx;
 
 						&:after {
@@ -483,20 +483,22 @@ export default {
 						}
 					}
 
+					.message-text::after { display: none; }
 					.message-house {
 						display: flex;
 						width: 480rpx;
-						padding: 20rpx;
-						background: white;
-						border-radius: 20rpx;
-						box-shadow: $im-box-shadow;
+						padding: 16rpx;
+						background: #ffffff;
+						border: 1rpx solid $im-border-light;
+						border-radius: 28rpx;
+						box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
 						text-align: left;
 						cursor: pointer;
 
 						.house-cover {
-							width: 160rpx;
-							height: 160rpx;
-							border-radius: 12rpx;
+							width: 136rpx;
+							height: 136rpx;
+							border-radius: 14rpx;
 							flex-shrink: 0;
 							background: $im-bg;
 						}
@@ -522,13 +524,15 @@ export default {
 								white-space: nowrap;
 								overflow: hidden;
 								text-overflow: ellipsis;
+								font-variant-numeric: tabular-nums;
 							}
 
 							.house-price {
 								margin-top: 8rpx;
 								font-size: $im-font-size;
 								font-weight: 600;
-								color: $im-color-danger;
+								color: $im-text-color;
+								font-variant-numeric: tabular-nums;
 							}
 
 							.appoint-head {
@@ -541,13 +545,36 @@ export default {
 								}
 
 								.appoint-status-1 {
-									color: $im-color-success;
+									color: $im-color-primary-ink;
 								}
 
 								.appoint-status-2,
 								.appoint-status-3 {
 									color: $im-color-danger;
 								}
+							}
+						}
+					}
+
+					.message-house:not(.message-appoint) {
+						flex-direction: column;
+						background: $im-bg;
+						border: 0;
+						border-radius: 32rpx;
+						box-shadow: none;
+
+						.house-cover {
+							width: 100%;
+							height: 224rpx;
+							border-radius: 16rpx;
+						}
+
+						.house-info {
+							padding: 16rpx 8rpx 4rpx;
+
+							.house-price {
+								color: $im-text-color;
+								font-size: 34rpx;
 							}
 						}
 					}
@@ -640,7 +667,8 @@ export default {
 						margin-left: 10rpx;
 						margin-right: 8rpx;
 						padding: 16rpx 16rpx 16rpx 20rpx;
-						background: $im-color-primary-light-2;
+						background: $im-color-primary;
+						border-radius: 42rpx 42rpx 12rpx 42rpx;
 						color: white;
 
 						&:after {

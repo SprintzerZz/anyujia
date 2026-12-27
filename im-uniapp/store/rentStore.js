@@ -1,39 +1,37 @@
 import { defineStore } from 'pinia';
 import http from '../common/request'
 
-const MINE_TAB_INDEX = 4;
+let pendingRequest = 0;
 
 export default defineStore('rentStore', {
 	state: () => {
 		return {
-			unreadNotifyCount: 0
+			unreadNotifyCount: 0,
+			favorites: {},
+			pendingCount: 0
 		}
 	},
 	actions: {
 		setUnreadNotifyCount(count) {
 			this.unreadNotifyCount = Math.max(0, count || 0);
-			this.refreshBadge();
 		},
 		async loadUnreadNotifyCount() {
 			const count = await http({ url: '/notification/unread/count', method: 'GET' });
 			this.setUnreadNotifyCount(count);
 		},
-		refreshBadge() {
-			if (this.unreadNotifyCount > 0) {
-				uni.setTabBarBadge({
-					index: MINE_TAB_INDEX,
-					text: this.unreadNotifyCount > 99 ? '99+' : this.unreadNotifyCount + '',
-					fail: () => {}
-				})
-			} else {
-				uni.removeTabBarBadge({
-					index: MINE_TAB_INDEX,
-					fail: () => {}
-				})
-			}
+		async loadPendingCount() {
+			const current = ++pendingRequest;
+			const page = await http({ url: '/appointment/landlord/list?status=0&pageNo=1&pageSize=1' });
+			if (current === pendingRequest) this.pendingCount = Number(page.total);
+		},
+		async toggleFavorite(id, wasSaved) {
+			await http({ url: '/house/favorite/' + id, method: wasSaved ? 'DELETE' : 'POST' });
+			this.favorites[id] = !wasSaved;
+			uni.showToast({ title: wasSaved ? '已取消收藏' : '收藏成功', icon: 'none' });
 		},
 		clear() {
-			this.unreadNotifyCount = 0;
+			pendingRequest++;
+			this.$reset();
 		}
 	}
 })

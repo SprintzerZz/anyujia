@@ -183,12 +183,24 @@ public class AppointmentServiceImpl extends ServiceImpl<AppointmentMapper, Appoi
     }
 
     @Override
-    public PageVO<AppointmentVO> findAsLandlord(Integer status, Long pageNo, Long pageSize) {
+    public PageVO<AppointmentVO> findAsLandlord(Integer status, Long pageNo, Long pageSize,
+        Long startTime, Long endTime, Long appointmentId) {
         Long userId = SessionContext.getSession().getUserId();
         LambdaQueryWrapper<Appointment> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(Appointment::getLandlordId, userId);
-        wrapper.eq(!Objects.isNull(status), Appointment::getStatus, status);
-        wrapper.orderByDesc(Appointment::getId);
+        wrapper.eq(status != null, Appointment::getStatus, status);
+        wrapper.eq(appointmentId != null, Appointment::getId, appointmentId);
+        // 客户端按本地日历传入 [当日零点, 次日零点)，未传时沿用原列表顺序。
+        if (startTime != null || endTime != null) {
+            if (startTime == null || endTime == null || endTime <= startTime) {
+                throw new GlobalException("预约时间范围无效");
+            }
+            wrapper.ge(Appointment::getAppointTime, new Date(startTime));
+            wrapper.lt(Appointment::getAppointTime, new Date(endTime));
+            wrapper.orderByAsc(Appointment::getAppointTime, Appointment::getId);
+        } else {
+            wrapper.orderByDesc(Appointment::getId);
+        }
         Page<Appointment> page = this.page(new Page<>(pageNo, pageSize), wrapper);
         return new PageVO<>(page.getTotal(), toVOs(page.getRecords()));
     }

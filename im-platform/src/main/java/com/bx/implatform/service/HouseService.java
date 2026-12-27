@@ -58,7 +58,7 @@ public interface HouseService extends IService<House> {
      * @param pageSize 每页条数
      * @return 房源列表
      */
-    PageVO<HouseVO> findMine(Long pageNo, Long pageSize);
+    PageVO<HouseVO> findMine(Long pageNo, Long pageSize, Integer status);
 
     /**
      * 搜索已上架的房源
@@ -83,6 +83,8 @@ public interface HouseService extends IService<House> {
      * @return 房源详情
      */
     HouseVO findById(Long id);
+
+    HouseVO chatSummary(Long id);
 
     /**
      * 管理员查询待审核房源

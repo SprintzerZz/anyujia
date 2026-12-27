@@ -87,22 +87,19 @@ export default {
 
 <style scoped lang="scss">
 .chat-item {
-	height: 136rpx;
+	height: 144rpx;
 	display: flex;
 	position: relative;
-	padding: 0 24rpx;
+	padding: 0 0 0 32rpx;
 	align-items: center;
-	background: white;
+	background: #ffffff;
 	white-space: nowrap;
-	border-radius: 20rpx;
 	box-sizing: border-box;
+	transition: background-color 0.14s ease;
 
-	&:hover {
-		background: $im-bg-active;
-	}
-
+	&:active,
 	&.active {
-		background: $im-bg-active;
+		background: $im-bg;
 	}
 
 	.mask {
@@ -119,31 +116,35 @@ export default {
 		display: flex;
 		justify-content: center;
 		align-items: center;
-		width: 108rpx;
-		height: 108rpx;
+		width: 104rpx;
+		height: 104rpx;
 		flex-shrink: 0;
 	}
 
 	.chat-right {
 		flex: 1;
+		height: 100%;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
 		overflow: hidden;
-		padding-left: 20rpx;
+		margin-left: 24rpx;
+		padding-right: 32rpx;
 		text-align: left;
 		box-sizing: border-box;
+		border-bottom: 1rpx solid $im-border-light;
 
 		.chat-name {
 			display: flex;
-			align-items: center;
+			align-items: baseline;
 			overflow: hidden;
 
 			.chat-name-text {
 				flex: 1;
 				font-size: $im-font-size-large;
+				font-weight: 600;
 				color: $im-text-color;
-				line-height: 1.2;
+				line-height: 1.25;
 				white-space: nowrap;
 				overflow: hidden;
 				display: flex;
@@ -151,24 +152,25 @@ export default {
 			}
 
 			.chat-time {
-				font-size: $im-font-size-smaller;
+				font-size: 24rpx;
 				color: $im-text-color-lighter;
 				text-align: right;
 				white-space: nowrap;
 				overflow: hidden;
-				margin-left: 20rpx;
+				margin-left: 16rpx;
 				min-width: 80rpx;
 				flex-shrink: 0;
+				font-variant-numeric: tabular-nums;
 			}
 		}
 
 		.chat-content {
 			display: flex;
 			font-size: $im-font-size-small;
-			color: $im-text-color-lighter;
-			margin-top: 10rpx;
+			color: $im-text-color-light;
+			margin-top: 8rpx;
 			align-items: center;
-			line-height: 1.3;
+			line-height: 1.35;
 			min-height: 36rpx;
 
 			.chat-at-text {
@@ -187,35 +189,33 @@ export default {
 			}
 
 			.chat-unread {
-				margin-left: 30rpx;
+				margin-left: 24rpx;
 			}
 
 			.icon {
-				margin-left: 30rpx;
+				margin-left: 24rpx;
 				font-size: $im-font-size;
 			}
 		}
 
 		.chat-top {
 			position: absolute;
-			top: 3rpx;
-			right: 3rpx;
-			width: 35rpx;
-			height: 35rpx;
-			background: linear-gradient(225deg, #ffffff50 25%, #00000060), $im-color-primary;
+			top: 0;
+			right: 0;
+			width: 32rpx;
+			height: 32rpx;
+			background: $im-color-primary;
 			clip-path: polygon(0% 0%, 100% 100%, 100% 0%);
-			border-radius: 6rpx 0 6rpx 0;
 
 			.icon {
 				position: absolute;
 				top: 2rpx;
 				right: 0;
-				color: white;
+				color: #ffffff;
 				text-align: right;
-				font-size: 20rpx;
+				font-size: 18rpx;
 			}
 		}
 	}
 }
-
 </style>

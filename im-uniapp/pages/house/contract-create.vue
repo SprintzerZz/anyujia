@@ -20,21 +20,21 @@
 						</view>
 					</view>
 				</picker>
-				<view v-else class="empty-tip">暂无咨询或预约过该房源的租客,租客联系您后即可发起签约</view>
+				<view v-else class="empty-tip">暂无咨询或预约过该房源的租客，租客联系您后即可发起签约</view>
 			</view>
 			<view class="group-title">合同条款</view>
 			<view class="form">
 				<view class="form-item">
-					<view class="label">月租金(元)</view>
+					<view class="label">月租金（元）</view>
 					<input class="input" type="number" v-model="form.rentPrice" placeholder="请输入月租金" />
 				</view>
 				<view class="form-item">
-					<view class="label">押金(元)</view>
+					<view class="label">押金（元）</view>
 					<input class="input" type="number" v-model="form.deposit" placeholder="请输入押金" />
 				</view>
 				<view class="form-item">
 					<view class="label">付款方式</view>
-					<input class="input" maxlength="32" v-model="form.payType" placeholder="如:押一付三" />
+					<input class="input" maxlength="32" v-model="form.payType" placeholder="如：押一付三" />
 				</view>
 				<picker mode="date" :value="form.startDate" :start="today" @change="form.startDate = $event.detail.value">
 					<view class="form-item">
@@ -49,11 +49,11 @@
 					</view>
 				</picker>
 			</view>
-			<view class="group-title">补充条款(选填)</view>
+			<view class="group-title">补充条款（选填）</view>
 			<view class="form">
-				<textarea class="terms" maxlength="2000" v-model="form.terms" placeholder="如:可养宠物、水电费结算方式等"></textarea>
+				<textarea class="terms" maxlength="2000" v-model="form.terms" placeholder="如：可养宠物、水电费结算方式等"></textarea>
 			</view>
-			<view class="group-title">甲方(出租方)签名</view>
+			<view class="group-title">甲方（出租方）签名</view>
 			<view class="sign" @click="$refs.signPad.open()">
 				<image v-if="form.signImage" class="sign-image" :src="form.signImage" mode="aspectFit"></image>
 				<text v-else class="sign-tip">点击此处手写签名</text>
@@ -99,6 +99,9 @@ export default {
 			]);
 			this.house = house;
 			this.candidates = candidates;
+			if (this.preferredTenant) {
+				this.tenantIdx = candidates.findIndex(c => c.id == this.preferredTenant);
+			}
 			this.form.rentPrice = String(house.price);
 			this.form.deposit = String(house.price);
 			this.form.payType = house.payType || '押一付三';
@@ -173,6 +176,7 @@ export default {
 		}
 	},
 	onLoad(options) {
+		this.preferredTenant = options.tenantId;
 		this.houseId = options.houseId;
 		this.load();
 	}
@@ -181,20 +185,28 @@ export default {
 
 <style scoped lang="scss">
 .contract-create {
+	background: $im-bg;
+
 	.content {
 		height: 100%;
+		padding-top: 24rpx;
+		box-sizing: border-box;
 	}
 
 	.house {
 		display: flex;
-		padding: 24rpx 40rpx;
-		background: white;
+		align-items: center;
+		margin: 0 32rpx;
+		padding: 20rpx;
+		border-radius: 28rpx;
+		background: #ffffff;
 
 		.cover {
-			width: 140rpx;
-			height: 110rpx;
-			border-radius: 12rpx;
+			width: 128rpx;
+			height: 96rpx;
+			border-radius: 16rpx;
 			flex-shrink: 0;
+			background: $im-bg;
 		}
 
 		.house-info {
@@ -205,6 +217,7 @@ export default {
 			.title {
 				font-size: $im-font-size;
 				font-weight: 600;
+				color: $im-text-color;
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
@@ -219,31 +232,38 @@ export default {
 	}
 
 	.group-title {
-		padding: 24rpx 40rpx 12rpx;
-		font-size: $im-font-size-smaller;
-		color: $im-text-color-lighter;
+		padding: 32rpx 48rpx 12rpx;
+		font-size: 26rpx;
+		font-weight: 500;
+		color: $im-text-color-light;
 	}
 
 	.form {
-		background: white;
+		margin: 0 32rpx;
+		border-radius: 28rpx;
+		overflow: hidden;
+		background: #ffffff;
 
 		.form-item {
-			padding: 0 40rpx;
+			margin-left: 32rpx;
+			padding-right: 32rpx;
 			display: flex;
 			align-items: center;
-			border-bottom: 1rpx solid $im-border;
+			min-height: 100rpx;
+			border-bottom: 1rpx solid $im-border-light;
 
 			.label {
-				width: 200rpx;
-				line-height: 100rpx;
+				width: 220rpx;
 				font-size: $im-font-size;
+				color: $im-text-color;
 			}
 
 			.input {
 				flex: 1;
 				text-align: right;
-				line-height: 100rpx;
 				font-size: $im-font-size-small;
+				color: $im-text-color;
+				font-variant-numeric: tabular-nums;
 
 				&.placeholder {
 					color: $im-text-color-lighter;
@@ -251,8 +271,13 @@ export default {
 			}
 		}
 
+		> :last-child .form-item,
+		> .form-item:last-child {
+			border-bottom: 0;
+		}
+
 		.empty-tip {
-			padding: 32rpx 40rpx;
+			padding: 28rpx 32rpx;
 			font-size: $im-font-size-small;
 			color: $im-color-warning;
 		}
@@ -260,21 +285,22 @@ export default {
 		.terms {
 			width: 100%;
 			box-sizing: border-box;
-			padding: 24rpx 40rpx;
-			min-height: 200rpx;
+			padding: 24rpx 32rpx;
+			min-height: 184rpx;
 			font-size: $im-font-size-small;
+			color: $im-text-color;
 		}
 	}
 
 	.sign {
-		height: 220rpx;
-		margin: 0 40rpx;
+		height: 224rpx;
+		margin: 0 32rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		border: 2rpx dashed $im-border-lighter;
-		border-radius: 12rpx;
-		background: white;
+		border-radius: 28rpx;
+		background: #ffffff;
 
 		.sign-image {
 			width: 100%;
@@ -288,10 +314,17 @@ export default {
 	}
 
 	.notice {
-		padding: 20rpx 40rpx 0;
-		font-size: $im-font-size-smaller;
+		padding: 20rpx 48rpx 0;
+		font-size: 24rpx;
 		line-height: 1.6;
 		color: $im-text-color-lighter;
+	}
+
+	.bottom-btn {
+		margin: 32rpx 32rpx calc(40rpx + env(safe-area-inset-bottom));
+		height: 96rpx;
+		line-height: 96rpx;
+		font-weight: 600;
 	}
 }
 </style>

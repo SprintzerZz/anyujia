@@ -161,7 +161,7 @@ export default {
 						title: `您退出了群聊'${groupName}'`,
 						icon: "none"
 					})
-					setTimeout(() => uni.switchTab({ url: "/pages/group/group" }), 1500)
+					setTimeout(() => uni.redirectTo({ url: "/pages/group/group" }), 1500)
 				}
 			});
 		},
@@ -182,7 +182,7 @@ export default {
 						title: `您解散了群聊'${groupName}'`,
 						icon: "none"
 					})
-					setTimeout(() => uni.switchTab({ url: "/pages/group/group" }), 1500)
+					setTimeout(() => uni.redirectTo({ url: "/pages/group/group" }), 1500)
 				}
 			});
 		},

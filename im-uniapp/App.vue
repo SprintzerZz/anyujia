@@ -1,6 +1,6 @@
 <script>
 import { chatStore, friendStore, groupStore, configStore, userStore, rentStore } from '@/store/stores.js'
-import { SYSTEM_NOTIFY_MSG_TYPE } from '@/common/house.js'
+import { SYSTEM_NOTIFY_MSG_TYPE, NOTIFICATION_TYPE } from '@/common/house.js'
 import http from './common/request';
 import * as msgType from './common/messageType';
 import * as enums from './common/enums';
@@ -111,6 +111,7 @@ export default {
 		},
 		async loadStore() {
 			await userStore.loadUser()
+			if (userStore.landlordMode) rentStore.loadPendingCount().catch(() => {});
 			// 初始化数据库
 			await this.$db.open(userStore.userInfo.id);
 			const promises = [];
@@ -447,6 +448,9 @@ export default {
 					console.log("通知解析失败", e);
 				}
 				rentStore.setUnreadNotifyCount(rentStore.unreadNotifyCount + 1);
+				if (userStore.landlordMode && notify.type === NOTIFICATION_TYPE.APPOINTMENT) {
+					rentStore.loadPendingCount().catch(() => {});
+				}
 				uni.showToast({
 					title: notify.title || '您有一条新通知',
 					icon: 'none'
@@ -678,16 +682,16 @@ export default {
 		this.refreshToken(loginInfo).then(() => {
 			this.closeSplashscreen();
 			// #ifdef H5
-			// 跳转到聊天页
+			// 跳转到租房首页
 			uni.switchTab({
-				url: "/pages/chat/chat"
+				url: "/pages/house/house"
 			})
 			// #endif
 			// 初始化
 			this.init();
 		}).catch(() => {
 			// 跳转到登录页
-			uni.navigateTo({
+			uni.reLaunch({
 				url: "/pages/login/login",
 				complete: () => this.closeSplashscreen()
 			})
@@ -719,7 +723,7 @@ page {
 	display: flex;
 	flex-direction: column;
 	// #ifdef H5
-	height: calc(100vh - 50px - $im-nav-bar-height); // h5平台100vh是包含了底部高度，需要减去
+	height: calc(100vh - $im-nav-bar-height);
 	top: $im-nav-bar-height;
 	// #endif
 	// #ifdef APP

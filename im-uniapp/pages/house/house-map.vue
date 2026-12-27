@@ -6,7 +6,7 @@
 				:markers="markers" show-location @regionchange="onRegionChange" @markertap="onMarkerTap"
 				@tap="selected = null"></map>
 			<view class="locate" @click="onLocate()">
-				<uni-icons type="location-filled" size="22" color="#587ff0"></uni-icons>
+				<uni-icons type="location-filled" size="22" color="#007aff"></uni-icons>
 			</view>
 			<view v-if="tip" class="tip">{{ tip }}</view>
 			<view v-if="selected" class="card" @click="onOpenHouse(selected)">
@@ -127,7 +127,7 @@ export default {
 					display: 'ALWAYS',
 					fontSize: 12,
 					color: '#ffffff',
-					bgColor: '#587ff0',
+					bgColor: '#007aff',
 					padding: 4,
 					borderRadius: 4
 				}

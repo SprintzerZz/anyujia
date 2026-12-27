@@ -1,6 +1,15 @@
 <template>
-	<view class="tab-page">
-		<nav-bar search @search="onSearch()">消息</nav-bar>
+	<view class="rent-screen chat-screen">
+		<view class="rent-heading chat-heading">
+			<text>消息</text>
+			<view class="head-actions">
+				<view class="rent-pill plain small" @click="openContacts('friend')">好友</view>
+				<view class="rent-pill plain small" @click="openContacts('group')">群聊</view>
+				<view class="icon-btn" @click="onSearch()" aria-label="搜索消息">
+					<uni-icons type="search" size="20" color="#1c1c1e"></uni-icons>
+				</view>
+			</view>
+		</view>
 		<view v-if="loading" class="chat-loading">
 			<view class="rotate iconfont icon-loading"></view>
 			<view>消息接收中...</view>
@@ -22,7 +31,7 @@
 			<view class="tip-title">还没有聊天</view>
 			<view class="tip-content">添加好友或创建群聊，开始精彩的对话吧</view>
 		</view>
-		<scroll-view v-else class="chat-scroll-box" scroll-with-animation="true" scroll-y="true"
+		<scroll-view class="chat-scroll-box" scroll-with-animation="true" scroll-y="true"
 			@scrolltolower="onScrollToBottom">
 			<long-press-menu ref="longPressMenu" @select="onSelectChatMenu">
 				<view v-for="conv in showConversations" :key="conv.key">
@@ -30,13 +39,16 @@
 				</view>
 			</long-press-menu>
 		</scroll-view>
+		<rent-tabs :active="2"></rent-tabs>
 		<popup-modal ref="modal"></popup-modal>
 	</view>
 </template>
 
 <script>
 import { chatStore, friendStore, groupStore } from '@/store/stores.js'
+import rentTab from '@/common/rentTab.js'
 export default {
+	mixins: [rentTab],
 	data() {
 		return {
 			chatStore,
@@ -199,18 +211,8 @@ export default {
 			}
 			return items;
 		},
-		refreshUnreadBadge() {
-			if (this.unreadCount > 0) {
-				uni.setTabBarBadge({
-					index: 0,
-					text: this.unreadCount + ""
-				})
-			} else {
-				uni.removeTabBarBadge({
-					index: 0,
-					complete: () => {}
-				})
-			}
+		openContacts(type) {
+			uni.navigateTo({ url: '/pages/' + type + '/' + type })
 		},
 		isPrivate(conv) {
 			return this.$enums.CONVERSATION_TYPE.PRIVATE == conv.type
@@ -220,19 +222,6 @@ export default {
 		},
 	},
 	computed: {
-		unreadCount() {
-			if (!chatStore) {
-				return 0;
-			}
-			let unreadCount = 0;
-			const conversations = chatStore.conversations;
-			conversations.forEach((conv) => {
-				if (!conv.isDnd) {
-					unreadCount += conv.unreadCount
-				}
-			})
-			return unreadCount;
-		},
 		loading() {
 			return chatStore && chatStore.loading;
 		},
@@ -246,11 +235,6 @@ export default {
 			return chatStore.conversations.filter(conv => this.isShow(conv)).slice(0, this.showMaxIdx);
 		},
 	},
-	watch: {
-		unreadCount(newCount, oldCount) {
-			this.refreshUnreadBadge();
-		}
-	},
 	onShow() {
 		// 防止小程序通过home键在未登录的情况直接进入首页
 		const loginInfo = uni.getStorageSync("loginInfo");
@@ -258,17 +242,51 @@ export default {
 			uni.reLaunch({ url: '/pages/login/login' })
 			return
 		}
-		this.refreshUnreadBadge();
+
 	}
 }
 
 </script>
 
 <style lang="scss">
-.tab-page {
+.chat-screen {
 	position: relative;
-	display: flex;
-	flex-direction: column;
+	background: #ffffff;
+
+	.chat-heading {
+		border-bottom: 1rpx solid $im-border-light;
+		padding-bottom: 20rpx;
+	}
+
+	.head-actions {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+
+		.small {
+			min-height: 64rpx;
+			padding: 0 24rpx;
+			font-size: 26rpx;
+		}
+
+		.icon-btn {
+			width: 64rpx;
+			height: 64rpx;
+			border-radius: 50%;
+			background: $im-bg;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+			&:active { transform: scale(0.94); }
+		}
+	}
+
+	.chat-scroll-box {
+		flex: 1;
+		height: 0;
+		overflow: hidden;
+	}
 
 	.chat-tip {
 		position: absolute;

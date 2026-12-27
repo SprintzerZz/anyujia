@@ -4,8 +4,8 @@
 		<view class="content">
 			<!-- Logo和标题区域 -->
 			<view class="header">
-				<view class="title">欢迎登录 anyujia</view>
-				<view class="subtitle">登录您的 anyujia 账号，开启安心租房与沟通之旅</view>
+				<view class="title">安寓家</view>
+				<view class="subtitle">直租找房、预约看房与即时沟通</view>
 			</view>
 
 			<!-- 表单区域 -->
@@ -32,7 +32,7 @@
 				<!-- 登录按钮 -->
 				<button class="submit-btn" @click="submit" type="primary">
 					<view class="btn-content">
-						<text class="btn-text">立即登录</text>
+						<text class="btn-text">登录</text>
 					</view>
 				</button>
 
@@ -84,15 +84,15 @@ export default {
 				data: this.dataForm,
 				method: 'POST'
 			}).then(loginInfo => {
-				console.log("登录成功,自动跳转到聊天页面...")
+				console.log("登录成功,自动跳转到租房首页...")
 				uni.setStorageSync("userName", this.dataForm.userName);
 				uni.setStorageSync("isAgree", this.isAgree);
 				uni.setStorageSync("loginInfo", loginInfo);
 				// 调用App.vue的初始化方法
 				getApp().$vm.init()
-				// 跳转到聊天页面   
+				// 跳转到租房首页
 				uni.switchTab({
-					url: "/pages/chat/chat"
+					url: "/pages/house/house"
 				})
 			}).catch((e) => {
 				console.log("登录失败：", e);
@@ -112,158 +112,137 @@ export default {
 
 <style lang="scss" scoped>
 .login {
-	position: relative;
+	min-height: 100vh;
+	background: $im-bg;
 	display: flex;
 	flex-direction: column;
-	overflow: hidden;
+	box-sizing: border-box;
 
-	// 主要内容区域
 	.content {
-		position: relative;
 		display: flex;
 		flex-direction: column;
-		margin-top: 120rpx;
+		margin-top: 128rpx;
 		// #ifdef APP
-		margin-top: calc(120rpx + var(--status-bar-height));
+		margin-top: calc(128rpx + var(--status-bar-height));
 		// #endif
-		padding: 0 60rpx;
+		padding: 0 32rpx;
 	}
 
-	// 头部区域
 	.header {
-		text-align: center;
-		padding: 80rpx 0;
+		padding: 40rpx 16rpx 48rpx;
 
 		.title {
-			color: $im-color-primary;
-			font-size: 48rpx;
-			font-weight: 700;
-			margin-bottom: 20rpx;
-			letter-spacing: 2rpx;
+			color: $im-text-color;
+			font-size: 64rpx;
+			font-weight: 600;
+			letter-spacing: -0.02em;
+			margin-bottom: 12rpx;
 		}
 
 		.subtitle {
 			color: $im-text-color-light;
 			font-size: 28rpx;
-			opacity: 0.8;
+			line-height: 1.5;
 		}
 	}
 
-	// 表单容器
 	.form-container {
 		display: flex;
 		flex-direction: column;
 	}
 
-	// 表单样式
 	.form {
-		margin-bottom: 20rpx;
+		margin-bottom: 40rpx;
+		background: #ffffff;
+		border-radius: 28rpx;
+		overflow: hidden;
 
 		.form-item {
 			position: relative;
 			display: flex;
 			align-items: center;
-			padding: 0 30rpx;
-			height: 100rpx;
-			margin: 24rpx 0;
-			border-radius: 25rpx;
-			background: rgba(255, 255, 255, 0.9);
-			border: 2rpx solid transparent;
-			box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.05);
-			transition: all 0.3s ease;
+			padding: 0 32rpx;
+			height: 104rpx;
+			background: #ffffff;
+			transition: background-color 0.16s ease;
 
-			&.focused {
-				border-color: $im-color-primary;
-				box-shadow: 0 8rpx 32rpx rgba($im-color-primary, 0.15);
-				transform: translateY(-2rpx);
+			&::after {
+				content: "";
+				position: absolute;
+				left: 32rpx;
+				right: 0;
+				bottom: 0;
+				height: 1rpx;
+				background: $im-border-light;
+			}
+
+			&:last-child::after {
+				display: none;
 			}
 
 			.icon-wrapper {
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				width: 60rpx;
-				height: 60rpx;
-				margin-right: 30rpx;
-				border-radius: 50%;
-				background: $im-bg-active;
-				transition: all 0.3s ease;
+				width: 44rpx;
+				height: 44rpx;
+				margin-right: 20rpx;
 
 				.icon {
 					font-size: 32rpx;
-					color: $im-color-primary;
-					font-weight: bold;
+					color: $im-text-color-lighter;
+					transition: color 0.16s ease;
 				}
 			}
 
-			&.focused .icon-wrapper {
-				transform: scale(1.1);
+			&.focused .icon-wrapper .icon {
+				color: $im-color-primary;
 			}
 
 			.input {
 				flex: 1;
-				font-size: 32rpx;
-				color: #333;
+				font-size: 30rpx;
+				color: $im-text-color;
 				background: transparent;
 				border: none;
 				outline: none;
 
 				&::placeholder {
-					color: $im-text-color-light;
+					color: $im-text-color-lighter;
 					font-size: 30rpx;
 				}
 			}
 
 			.icon-suffix {
-				font-size: 36rpx;
-				padding: 10rpx;
+				font-size: 34rpx;
+				color: $im-text-color-lighter;
+				padding: 12rpx;
 			}
 		}
 	}
 
-	// 登录按钮
 	.submit-btn {
-		height: 100rpx;
-		border-radius: 50rpx;
+		height: 96rpx;
+		border-radius: 96rpx;
 		border: none;
-		transition: all 0.3s ease;
-		overflow: hidden;
-		position: relative;
 		width: 100%;
-
-		&:active {
-			transform: translateY(2rpx);
-
-			&::before {
-				left: 100%;
-			}
-		}
 
 		.btn-content {
 			display: flex;
 			align-items: center;
 			justify-content: center;
 			height: 100%;
-			color: white;
+			color: #ffffff;
 			font-size: $im-font-size-large;
 			font-weight: 600;
-
-			.btn-text {
-				margin-right: 10rpx;
-			}
-		}
-
-		&:active .btn-icon {
-			transform: translateX(4rpx);
 		}
 	}
 
-	// 底部导航
 	.nav-tool-bar {
-		padding: 40rpx 0 60rpx;
+		padding: 32rpx 16rpx;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: center;
 
 		.nav-register {
 			.register-link {
@@ -280,7 +259,7 @@ export default {
 				.register-highlight {
 					color: $im-color-primary;
 					font-size: $im-font-size-small;
-					font-weight: 600;
+					font-weight: 500;
 				}
 			}
 		}
