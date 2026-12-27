@@ -7,6 +7,7 @@ import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.EncodedSendInfo;
 import com.bx.imserver.netty.IMChannelGroup;
 import com.bx.imserver.netty.IMServer;
+import com.bx.imserver.netty.push.ChannelFlushCoalescer;
 import io.netty.channel.Channel;
 import io.netty.util.AttributeKey;
 import lombok.RequiredArgsConstructor;
@@ -93,8 +94,10 @@ public class GracefulShutdown implements SmartLifecycle {
         for (Channel channel : IMChannelGroup.snapshot()) {
             if (channel.attr(userIdAttr).get() == null) {
                 // 未登录(含 WebSocket 握手未完成)的连接无法接收协议消息,直接断开,客户端会自行重连
+                ChannelFlushCoalescer.flushBeforeClose(channel);
                 channel.close();
             } else {
+                ChannelFlushCoalescer.clearPendingState(channel);
                 channel.writeAndFlush(encoded);
                 notified++;
             }
@@ -118,7 +121,10 @@ public class GracefulShutdown implements SmartLifecycle {
         log.info("强制断开剩余连接:{}", remaining.size());
         int batchSize = Math.max(1, props.getCloseBatchSize());
         for (int i = 0; i < remaining.size(); i += batchSize) {
-            remaining.subList(i, Math.min(i + batchSize, remaining.size())).forEach(Channel::close);
+            remaining.subList(i, Math.min(i + batchSize, remaining.size())).forEach(ch -> {
+                ChannelFlushCoalescer.flushBeforeClose(ch);
+                ch.close();
+            });
             if (i + batchSize < remaining.size()) {
                 sleep(props.getCloseBatchIntervalMs());
             }

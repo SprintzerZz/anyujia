@@ -30,6 +30,17 @@ public class SpringContextHolder implements ApplicationContextAware {
         return applicationContext.getBean(requiredType);
     }
 
+    public static <T> T getBeanOrNull(Class<T> requiredType) {
+        if (applicationContext == null) {
+            return null;
+        }
+        try {
+            return applicationContext.getBean(requiredType);
+        } catch (BeansException e) {
+            return null;
+        }
+    }
+
     private static void assertApplicationContext() {
         if (SpringContextHolder.applicationContext == null) {
             throw new RuntimeException("applicaitonContext属性为null,请检查是否注入了SpringContextHolder!");

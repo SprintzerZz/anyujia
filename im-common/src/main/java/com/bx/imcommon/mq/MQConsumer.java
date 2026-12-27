@@ -31,6 +31,11 @@ public abstract class MQConsumer<T> {
         return getClass().getAnnotation(MQListener.class).retries();
     }
 
+    public int concurrency() {
+        MQListener listener = getClass().getAnnotation(MQListener.class);
+        return listener == null ? 0 : listener.concurrency();
+    }
+
     public boolean isReady() {
         return true;
     }

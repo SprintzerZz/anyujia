@@ -80,7 +80,21 @@ function ensureCoordinator(store) {
 			data: { friendIds, groupIds }
 		}),
 		isPrivateConv: (conv) => conv.type == CONVERSATION_TYPE.PRIVATE,
-		isGroupConv: (conv) => conv.type == CONVERSATION_TYPE.GROUP
+		isGroupConv: (conv) => conv.type == CONVERSATION_TYPE.GROUP,
+		metricsPlatform: 'uniapp',
+		onReportMetrics: (batch) => http({
+			url: '/message/sync/metrics',
+			method: 'post',
+			silent: true,
+			data: batch
+		}),
+		onSkipRangesUpdated: async (convKey, incomingRanges) => {
+			const merged = mergeSkipRanges(historySkipRangeMap.get(convKey) || [], incomingRanges, 1);
+			historySkipRangeMap.set(convKey, merged);
+			if (getDB().saveConvSkipRanges) {
+				await getDB().saveConvSkipRanges(convKey, merged);
+			}
+		}
 	});
 	return coordinatorInstance;
 }
@@ -603,6 +617,13 @@ export default defineStore('chatStore', {
 				}
 			}
 			// 多加1是为了查询时修正边界值
+			if (!historySkipRangeMap.has(convKey) && getDB().loadConvSkipRanges) {
+				const cachedSkips = await getDB().loadConvSkipRanges(convKey);
+				if (cachedSkips && cachedSkips.length) {
+					historySkipRangeMap.set(convKey, cachedSkips);
+					ensureCoordinator(this).hydrateSkipRanges(convKey, cachedSkips);
+				}
+			}
 			this.minSeqNo = displayMax + 1;
 			this.hasMoreNextMessage = false;
 			this.messages = [];
@@ -792,6 +813,9 @@ export default defineStore('chatStore', {
 				if (syncRes && syncRes.confirmed !== false && syncRes.skipRanges && syncRes.skipRanges.length) {
 					const merged = mergeSkipRanges(historySkipRangeMap.get(convKey) || [], syncRes.skipRanges, 1);
 					historySkipRangeMap.set(convKey, merged);
+					if (getDB().saveConvSkipRanges) {
+						await getDB().saveConvSkipRanges(convKey, merged);
+					}
 				}
 				if (syncRes && syncRes.syncStartSeqNo && syncRes.syncStartSeqNo > conv.minSeqNo) {
 					conv.minSeqNo = syncRes.syncStartSeqNo;

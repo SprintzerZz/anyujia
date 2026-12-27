@@ -2,7 +2,7 @@
 """
 Upload bench/scripts/generate_charts.py and local raw-results summaries (compressed tar) to Server A,
 render all 14 high-DPI Chinese-font PNG charts using matplotlib + WenQuanYi Micro Hei on Server A,
-and download all 14 PNGs back into bench/charts/.
+and download all 14 PNGs back into docs/optimization/charts/.
 """
 import io
 import sys
@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "bench" / "scripts"))
 import ssh_helper  # noqa: E402
 
 RAW_DIR = ROOT / "bench" / "raw-results"
-CHARTS_DIR = ROOT / "bench" / "charts"
+CHARTS_DIR = ROOT / "docs" / "optimization" / "charts"
 CHARTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -59,7 +59,7 @@ def main():
         for fname in files:
             if fname.endswith(".png"):
                 sftp.get(f"/tmp/bench_charts/{fname}", str(CHARTS_DIR / fname))
-                print(f"  downloaded -> bench/charts/{fname}")
+                print(f"  downloaded -> docs/optimization/charts/{fname}")
         sftp.close()
         print(f"ALL {len(files)} CHARTS GENERATED AND DOWNLOADED TO {CHARTS_DIR}!")
     finally:

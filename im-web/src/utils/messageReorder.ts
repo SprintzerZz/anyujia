@@ -6,6 +6,20 @@ export interface BufferedMessageEntry {
   message: ChatMessage;
   alreadyApplied: boolean;
   source: MessageSource;
+  /** 进入乱序缓冲区时的时间戳（仅乱序暂存消息用于统计重排等待耗时） */
+  bufferedAt?: number;
+}
+
+export interface ReorderMetricsBatch {
+  platform: 'web' | 'uniapp' | 'app' | 'h5' | 'mp' | 'other';
+  chatType: 'private' | 'group';
+  receivedCount: number;
+  outOfOrderCount: number;
+  gapPullTriggered: number;
+  gapPullCancelled: number;
+  stormEvents: number;
+  bufferOverflows: number;
+  reorderWaitMsSamples: number[];
 }
 
 export interface CommittedMessageEntry {
@@ -64,6 +78,12 @@ export interface ReorderAdapters {
   fetchTails: (friendIds: number[], groupIds: number[]) => Promise<MessageTailResult>;
   isPrivateConv: (conv: Conversation) => boolean;
   isGroupConv: (conv: Conversation) => boolean;
+  /** 可选：上报客户端保序遥测指标至 Prometheus 采集接口 */
+  onReportMetrics?: (batch: ReorderMetricsBatch) => Promise<void> | void;
+  /** 可选：客户端平台标识（web | uniapp | app | h5 | mp） */
+  metricsPlatform?: 'web' | 'uniapp' | 'app' | 'h5' | 'mp' | 'other';
+  /** 可选：持久化服务端确认的合法跳过区间，减少冷启动回源补拉 */
+  onSkipRangesUpdated?: (convKey: string, skipRanges: SeqRange[]) => Promise<void> | void;
 }
 
 interface ConvRuntimeState {
@@ -222,10 +242,60 @@ export class MessageReorderCoordinator {
   private activeGlobalPulls = 0;
   private readonly globalWaitQueue: Array<() => void> = [];
   private disposed = false;
+  private readonly metricsBuckets: Record<'private' | 'group', ReorderMetricsBatch> = {
+    private: this.createEmptyMetricsBucket('private'),
+    group: this.createEmptyMetricsBucket('group')
+  };
+  private lastMetricsFlushAt = 0;
 
   constructor(adapters: ReorderAdapters, options?: Partial<ReorderOptions>) {
     this.adapters = adapters;
     this.options = { ...DEFAULT_REORDER_OPTIONS, ...(options || {}) };
+    this.lastMetricsFlushAt = this.options.now();
+  }
+
+  private createEmptyMetricsBucket(chatType: 'private' | 'group'): ReorderMetricsBatch {
+    return {
+      platform: this.adapters?.metricsPlatform ?? 'web',
+      chatType,
+      receivedCount: 0,
+      outOfOrderCount: 0,
+      gapPullTriggered: 0,
+      gapPullCancelled: 0,
+      stormEvents: 0,
+      bufferOverflows: 0,
+      reorderWaitMsSamples: []
+    };
+  }
+
+  private metricsBucketFor(conv?: Conversation): ReorderMetricsBatch {
+    const chatType: 'private' | 'group' = conv && this.adapters.isPrivateConv(conv) ? 'private' : 'group';
+    const bucket = this.metricsBuckets[chatType];
+    bucket.platform = this.adapters.metricsPlatform ?? 'web';
+    return bucket;
+  }
+
+  private maybeFlushMetrics(): void {
+    if (!this.adapters.onReportMetrics || this.disposed) {
+      return;
+    }
+    const now = this.options.now();
+    const totalEvents =
+      this.metricsBuckets.private.receivedCount +
+      this.metricsBuckets.group.receivedCount +
+      this.metricsBuckets.private.gapPullTriggered +
+      this.metricsBuckets.group.gapPullTriggered +
+      this.metricsBuckets.private.stormEvents +
+      this.metricsBuckets.group.stormEvents;
+    const sampleCount =
+      this.metricsBuckets.private.reorderWaitMsSamples.length +
+      this.metricsBuckets.group.reorderWaitMsSamples.length;
+    if (totalEvents === 0) {
+      return;
+    }
+    if (now - this.lastMetricsFlushAt >= 30_000 || sampleCount >= 100 || totalEvents >= 200) {
+      void this.flushMetrics();
+    }
   }
 
   private getOrCreateState(convKey: string): ConvRuntimeState {
@@ -308,11 +378,12 @@ export class MessageReorderCoordinator {
     }, effectiveDelay);
   }
 
-  private acquireGlobalSlot(): Promise<void> {
+  private acquireGlobalSlot(conv?: Conversation): Promise<void> {
     if (this.activeGlobalPulls < this.options.maxGlobalConcurrentPulls) {
       this.activeGlobalPulls++;
       return Promise.resolve();
     }
+    this.metricsBucketFor(conv).stormEvents++;
     return new Promise<void>((resolve) => {
       this.globalWaitQueue.push(() => {
         this.activeGlobalPulls++;
@@ -398,6 +469,13 @@ export class MessageReorderCoordinator {
         break;
       }
       state.buffer.delete(expected);
+      if (entry.bufferedAt != null) {
+        const waitMs = Math.max(0, this.options.now() - entry.bufferedAt);
+        const samples = this.metricsBucketFor(conv).reorderWaitMsSamples;
+        if (samples.length < 200) {
+          samples.push(waitMs);
+        }
+      }
       conv.continuousSeqNo = expected;
       conv.maxSeqNo = Math.max(Number(conv.maxSeqNo || 0), expected);
       if (entry.message.id && Number(entry.message.id) > 0) {
@@ -426,10 +504,16 @@ export class MessageReorderCoordinator {
     const hasRemainingGap =
       state.buffer.size > 0 || Number(conv.maxSeqNo || 0) > Number(conv.continuousSeqNo || 0) || state.overflowed;
     if (!hasRemainingGap) {
+      if (state.gapTimer != null) {
+        this.metricsBucketFor(conv).gapPullCancelled++;
+      }
       this.clearGapTimer(state);
       state.overflowed = false;
       state.pendingTargetSeqNo = 0;
     } else if (state.buffer.size === 0 && Number(conv.continuousSeqNo || 0) >= Number(conv.maxSeqNo || 0)) {
+      if (state.gapTimer != null) {
+        this.metricsBucketFor(conv).gapPullCancelled++;
+      }
       state.overflowed = false;
       this.clearGapTimer(state);
     }
@@ -462,6 +546,10 @@ export class MessageReorderCoordinator {
 
       const state = this.getOrCreateState(convKey);
       const continuous = normalizeContinuousSeqNo(conv);
+      const bucket = this.metricsBucketFor(conv);
+      if (source === 'realtime') {
+        bucket.receivedCount++;
+      }
 
       // 若是 WS 回声先于 HTTP /send 响应到达，先原地更新本地发送中消息
       if (!alreadyApplied && message.localId) {
@@ -482,8 +570,16 @@ export class MessageReorderCoordinator {
         return;
       }
 
-      // 若已经处于连续序号下一位，直接释放并级联排空后续已缓冲消息（不触发多余淘汰）
-      if (seqNo === continuous + 1) {
+      // 若 continuous + 1 已处于确认跳过区间（例如冷启动恢复的合法缺口），向前推算有效期望序号
+      let effectiveExpected = continuous + 1;
+      while (true) {
+        const skip = findSkipRange(state.skipRanges, effectiveExpected);
+        if (!skip) break;
+        effectiveExpected = skip.end + 1;
+      }
+
+      // 若已经处于有效连续序号下一位，直接释放并级联排空后续已缓冲消息（不触发多余淘汰）
+      if (seqNo === effectiveExpected) {
         state.baselineSynced = true;
         this.putIntoBuffer(conv, state, { message, alreadyApplied, source }, true);
         await this.drainContinuous(convKey, conv, state);
@@ -491,17 +587,29 @@ export class MessageReorderCoordinator {
         if (state.buffer.size > 0 || Number(conv.maxSeqNo || 0) > Number(conv.continuousSeqNo || 0)) {
           this.scheduleGapPull(convKey);
         }
+        this.maybeFlushMetrics();
         return;
       }
 
       // 乱序到达（seqNo > continuous + 1）：写入缓冲区，更新 maxSeqNo，等待抖动窗口或触发容量溢出加速补拉
-      const overflowTriggered = this.putIntoBuffer(conv, state, { message, alreadyApplied, source });
+      if (source === 'realtime') {
+        bucket.outOfOrderCount++;
+      }
+      const overflowTriggered = this.putIntoBuffer(conv, state, {
+        message,
+        alreadyApplied,
+        source,
+        bufferedAt: source === 'realtime' ? this.options.now() : undefined
+      });
       await this.adapters.onSaveConversation(conv);
       if (overflowTriggered) {
+        bucket.bufferOverflows++;
+        bucket.stormEvents++;
         this.scheduleGapPull(convKey, 0, Number(conv.maxSeqNo || 0));
       } else {
         this.scheduleGapPull(convKey, undefined, Number(conv.maxSeqNo || 0));
       }
+      this.maybeFlushMetrics();
     });
   }
 
@@ -612,7 +720,7 @@ export class MessageReorderCoordinator {
     }
 
     state.inFlight = true;
-    await this.acquireGlobalSlot();
+    await this.acquireGlobalSlot(conv);
     let nextDelayMs: number | undefined | null = null;
     try {
       let pages = 0;
@@ -635,6 +743,7 @@ export class MessageReorderCoordinator {
 
         pages++;
         state.lastPullTime = this.options.now();
+        this.metricsBucketFor(currentConv).gapPullTriggered++;
         const res = await this.adapters.fetchSync(currentConv, {
           fromSeqNo,
           toSeqNo: targetEnd >= fromSeqNo ? targetEnd : undefined,
@@ -675,6 +784,9 @@ export class MessageReorderCoordinator {
               res.skipRanges,
               Number(latestConv.continuousSeqNo || 0) + 1
             );
+            if (this.adapters.onSkipRangesUpdated) {
+              await this.adapters.onSkipRangesUpdated(convKey, res.skipRanges);
+            }
           }
 
           const returned = dedupeAndSortMessages(res?.messages || []);
@@ -721,6 +833,9 @@ export class MessageReorderCoordinator {
 
       if (shouldRetryWithBackoff) {
         state.retryCount++;
+        if (state.retryCount >= 2) {
+          this.metricsBucketFor(conv).stormEvents++;
+        }
         if (state.retryCount <= this.options.maxRetryCount) {
           nextDelayMs = this.computeBackoffMs(state.retryCount);
         }
@@ -739,10 +854,14 @@ export class MessageReorderCoordinator {
       }
     } catch {
       state.retryCount++;
+      if (state.retryCount >= 2) {
+        this.metricsBucketFor(conv).stormEvents++;
+      }
       if (state.retryCount <= this.options.maxRetryCount) {
         nextDelayMs = this.computeBackoffMs(state.retryCount);
       }
     } finally {
+      this.maybeFlushMetrics();
       state.inFlight = false;
       this.releaseGlobalSlot();
       const hadPendingPull = state.pendingPull;
@@ -884,6 +1003,55 @@ export class MessageReorderCoordinator {
     this.states.clear();
     this.globalWaitQueue.length = 0;
     this.activeGlobalPulls = 0;
+  }
+
+  /** 冷启动时从本地分片元数据恢复已确认跳过区间，减少重复补拉 */
+  hydrateSkipRanges(convKey: string, skipRanges: SeqRange[]): void {
+    if (!skipRanges?.length) return;
+    const conv = this.adapters.getConversation(convKey);
+    const state = this.getOrCreateState(convKey);
+    const minSeq = conv ? Number(conv.continuousSeqNo || 0) + 1 : 1;
+    state.skipRanges = mergeSkipRanges(state.skipRanges, skipRanges, minSeq);
+  }
+
+  /** 取出并清空当前窗口累积的客户端保序遥测指标 */
+  drainMetrics(): ReorderMetricsBatch[] {
+    const out: ReorderMetricsBatch[] = [];
+    for (const chatType of ['private', 'group'] as const) {
+      const b = this.metricsBuckets[chatType];
+      if (
+        b.receivedCount > 0 ||
+        b.outOfOrderCount > 0 ||
+        b.gapPullTriggered > 0 ||
+        b.gapPullCancelled > 0 ||
+        b.stormEvents > 0 ||
+        b.bufferOverflows > 0 ||
+        b.reorderWaitMsSamples.length > 0
+      ) {
+        out.push({
+          ...b,
+          reorderWaitMsSamples: b.reorderWaitMsSamples.slice()
+        });
+        this.metricsBuckets[chatType] = this.createEmptyMetricsBucket(chatType);
+      }
+    }
+    this.lastMetricsFlushAt = this.options.now();
+    return out;
+  }
+
+  /** 主动将累积的客户端保序指标上报至后端 Prometheus 采集接口 */
+  async flushMetrics(): Promise<void> {
+    if (!this.adapters.onReportMetrics || this.disposed) {
+      return;
+    }
+    const batches = this.drainMetrics();
+    for (const batch of batches) {
+      try {
+        await this.adapters.onReportMetrics(batch);
+      } catch {
+        // 遥测上报失败静默忽略，不影响主聊天链路
+      }
+    }
   }
 
   getBufferSize(convKey: string): number {

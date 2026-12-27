@@ -12,6 +12,9 @@ import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.processor.AbstractMessageProcessor;
 import com.bx.imserver.netty.processor.ProcessorFactory;
+import com.bx.imserver.netty.push.ChannelFlushCoalescer;
+import com.bx.imserver.netty.push.PushFailureLogAggregator;
+import com.bx.imserver.netty.push.SlowChannelBackpressureManager;
 import com.bx.imserver.util.SpringContextHolder;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
@@ -59,7 +62,11 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
      */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        log.error(cause.getMessage());
+        if (PushFailureLogAggregator.isClosedChannelLike(cause)) {
+            log.debug("通道断连异常,{},{}", ctx.channel().id().asShortText(), cause.getMessage());
+            return;
+        }
+        log.error("通道异常,{},{}", ctx.channel().id().asShortText(), cause.getMessage());
         //关闭上下文
         //ctx.close();
     }
@@ -76,7 +83,21 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
     }
 
     @Override
+    public void channelWritabilityChanged(ChannelHandlerContext ctx) throws Exception {
+        SlowChannelBackpressureManager manager = SpringContextHolder.getBeanOrNull(SlowChannelBackpressureManager.class);
+        if (manager != null) {
+            manager.onWritabilityChanged(ctx.channel());
+        }
+        super.channelWritabilityChanged(ctx);
+    }
+
+    @Override
     public void handlerRemoved(ChannelHandlerContext ctx) {
+        ChannelFlushCoalescer.clearPendingState(ctx.channel());
+        SlowChannelBackpressureManager manager = SpringContextHolder.getBeanOrNull(SlowChannelBackpressureManager.class);
+        if (manager != null) {
+            manager.onChannelRemoved(ctx.channel());
+        }
         Long userId = ctx.channel().attr(USER_ID_ATTR).get();
         Integer terminal = ctx.channel().attr(TERMINAL_ATTR).get();
         if (Objects.isNull(userId) || Objects.isNull(terminal)) {
@@ -114,6 +135,7 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
                 Long userId = ctx.channel().attr(USER_ID_ATTR).get();
                 Integer terminal = ctx.channel().attr(TERMINAL_ATTR).get();
                 log.info("心跳超时，即将断开连接,用户id:{},终端类型:{} ", userId, terminal);
+                ChannelFlushCoalescer.flushBeforeClose(ctx.channel());
                 ctx.channel().close();
             }
         } else {

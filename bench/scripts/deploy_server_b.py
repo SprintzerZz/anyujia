@@ -55,8 +55,12 @@ def main():
         sftp = ssh.open_sftp()
         try:
             print("[1/6] Uploading configs, scripts, SQL, and JARs to Server B...")
+            b_priv = os.environ.get("BENCH_SERVER_B_PRIVATE_IP") or ssh_helper._resolve_servers()["B"][1]
             put_file(sftp, ROOT / "bench/deploy/docker-compose.yml", "/opt/boxim/docker-compose.yml", strip_cr=True)
-            put_file(sftp, ROOT / "bench/deploy/nginx-bench.conf", "/opt/boxim/conf/nginx-bench.conf", strip_cr=True)
+            nginx_raw = (ROOT / "bench/deploy/nginx-bench.conf").read_text(encoding="utf-8").replace("172.27.0.12", b_priv)
+            with sftp.open("/opt/boxim/conf/nginx-bench.conf", "wb") as f:
+                f.write(nginx_raw.replace("\r\n", "\n").encode("utf-8"))
+            print(f"  uploaded bench/deploy/nginx-bench.conf (bound to {b_priv}) -> B:/opt/boxim/conf/nginx-bench.conf")
             put_file(sftp, ROOT / "bench/deploy/logback-bench.xml", "/opt/boxim/conf/logback-bench.xml", strip_cr=True)
             put_file(sftp, ROOT / "bench/deploy/application-bench-platform.yml", "/opt/boxim/conf/platform/application-bench.yml", strip_cr=True)
             put_file(sftp, ROOT / "bench/deploy/application-bench-server.yml", "/opt/boxim/conf/server/application-bench.yml", strip_cr=True)
@@ -64,6 +68,7 @@ def main():
             put_file(sftp, ROOT / "bench/deploy/seed_bench_data.sh", "/opt/boxim/seed_bench_data.sh", strip_cr=True)
             put_file(sftp, ROOT / "bench/scripts/monitor_server.py", "/opt/boxim/monitor_server.py", strip_cr=True)
             put_file(sftp, ROOT / "db/im-platform.sql", "/opt/boxim/sql/01-im-platform.sql", strip_cr=True)
+            put_file(sftp, ROOT / "db/更新脚本/v_4.5_group_member_interval.sql", "/opt/boxim/v_4.5_group_member_interval.sql", strip_cr=True)
             put_file(sftp, ROOT / "im-server/target/im-server.jar", "/opt/boxim/im-server.jar", strip_cr=False)
             put_file(sftp, ROOT / "im-platform/target/im-platform.jar", "/opt/boxim/im-platform.jar", strip_cr=False)
         finally:
@@ -115,8 +120,13 @@ sudo ss -tlnp | grep -E '3306|6379|9092|9000'
             "sudo cp /opt/boxim/conf/nginx-bench.conf /etc/nginx/nginx.conf && sudo nginx -t && sudo systemctl restart nginx && sudo ss -tlnp | grep nginx",
         )
 
-        print("[5/6] Seeding 200k users, friend ring, and 100/500/1000/5000 groups...")
+        print("[5/6] Seeding 200k users, friend ring, 100/500/1000/5000 groups, and group_member_interval backfill...")
         run_b(ssh, "bash /opt/boxim/seed_bench_data.sh", timeout=240)
+        run_b(
+            ssh,
+            'set -a; . /opt/boxim/.env; set +a; sudo docker exec -i boxim-mysql mysql -uroot -p"$DB_PW" im_platform < /opt/boxim/v_4.5_group_member_interval.sql && sudo docker exec boxim-mysql mysql -uroot -p"$DB_PW" -N im_platform -e "SELECT COUNT(*) FROM im_group_member_interval;"',
+            timeout=120,
+        )
 
         print("[6/6] Starting dual im-server + dual im-platform...")
         run_b(ssh, "bash /opt/boxim/manage_server_b.sh start all", timeout=240)

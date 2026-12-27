@@ -1,0 +1,31 @@
+{
+  "injected_poison_count": 32,
+  "dlq_before": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0
+  },
+  "dlq_after": {
+    "0": 9,
+    "1": 7,
+    "2": 7,
+    "3": 8
+  },
+  "dlq_delta_by_partition": {
+    "0": 9,
+    "1": 7,
+    "2": 7,
+    "3": 8
+  },
+  "total_dlq_routed": 31,
+  "all_4_partitions_aligned": false,
+  "prometheus_dlq_metrics": [
+    "# HELP im_kafka_consume_errors_total",
+    "# TYPE im_kafka_consume_errors_total counter",
+    "im_kafka_consume_errors_total{topic=\"im.message.group.node\"} 32.0",
+    "# HELP im_kafka_dlq_published_total",
+    "# TYPE im_kafka_dlq_published_total counter",
+    "im_kafka_dlq_published_total{topic=\"im.message.group.node.dlq\"} 32.0"
+  ]
+}

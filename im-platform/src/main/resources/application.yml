@@ -9,7 +9,14 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        im.client.reorder.wait: true
+        im.sync.request.duration: true
   endpoint:
     health:
       probes:
@@ -49,7 +56,11 @@ spring:
 im:
   kafka:
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+    node-partitions: ${KAFKA_NODE_PARTITIONS:4}
     shared-partitions: ${KAFKA_SHARED_PARTITIONS:4}
+    node-consumer-concurrency: ${KAFKA_NODE_CONSUMER_CONCURRENCY:4}
+    shared-consumer-concurrency: ${KAFKA_SHARED_CONSUMER_CONCURRENCY:2}
+    publisher-threads: ${KAFKA_PUBLISHER_THREADS:4}
     send-timeout-ms: ${KAFKA_SEND_TIMEOUT_MS:5000}
   message:
     # 消息冷热归档：主表只保留最近 retention-days 天（必须大于离线拉取窗口 60 天）
@@ -64,6 +75,14 @@ im:
       enabled: ${IM_DELIVERY_ACK_ENABLED:true}
       timeout-seconds: 15
       max-retries: 2
+    # P3-03 群聊消息发送幂等（sendId + groupId + localId）
+    idempotency:
+      enabled: ${IM_MESSAGE_IDEMPOTENCY_ENABLED:true}
+      ttl-seconds: ${IM_MESSAGE_IDEMPOTENCY_TTL_SECONDS:86400}
+      db-fallback: ${IM_MESSAGE_IDEMPOTENCY_DB_FALLBACK:false}
+    # P3-10 群消息部分节点 Kafka 投递失败补偿
+    compensation:
+      max-retries: ${IM_MESSAGE_COMPENSATION_MAX_RETRIES:5}
   # 离线推送（uni-push 2.0）：url 为 URL 化后的云函数地址，secret 需与云函数中的 IM_PUSH_SECRET 一致
   push:
     enabled: ${IM_PUSH_ENABLED:false}
@@ -94,6 +113,21 @@ im:
     message-tail:
       limit: 30
       window-seconds: 10
+    # P3-09 基于扇出成本 × 消息大小权重与网关/存储负载的共享令牌桶限流
+    fanout:
+      enabled: ${IM_FANOUT_RATE_LIMIT_ENABLED:false}
+      global-tokens-per-sec: ${IM_FANOUT_GLOBAL_TOKENS_PER_SEC:400000}
+      global-burst-tokens: ${IM_FANOUT_GLOBAL_BURST_TOKENS:600000}
+      group-tokens-per-sec: ${IM_FANOUT_GROUP_TOKENS_PER_SEC:150000}
+      group-burst-tokens: ${IM_FANOUT_GROUP_BURST_TOKENS:250000}
+      node-tokens-per-sec: ${IM_FANOUT_NODE_TOKENS_PER_SEC:250000}
+      node-burst-tokens: ${IM_FANOUT_NODE_BURST_TOKENS:350000}
+      base-message-bytes: 512
+      max-size-weight: 4.0
+      storage-oldest-pending-warn-ms: 3000
+      storage-oldest-pending-stop-ms: 10000
+      storage-max-consecutive-flush-failures: 3
+      load-cache-ttl-ms: 500
 
 mybatis-plus:
   global-config:

@@ -1,5 +1,6 @@
 package com.bx.imserver.lifecycle;
 
+import com.bx.imserver.metrics.ServerPrometheusMetrics;
 import com.bx.imserver.netty.IMChannelGroup;
 import com.bx.imserver.netty.IMServerGroup;
 import com.sun.net.httpserver.HttpExchange;
@@ -8,6 +9,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -36,6 +38,8 @@ public class HealthServer {
 
     private final GracefulShutdown gracefulShutdown;
 
+    private final ObjectProvider<ServerPrometheusMetrics> prometheusMetricsProvider;
+
     @Value("${im.health.port:8880}")
     private int port;
 
@@ -57,6 +61,16 @@ public class HealthServer {
                 IMServerGroup.serverId, IMChannelGroup.size(), serverGroup.isReady(), gracefulShutdown.isDraining());
             byte[] body = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/metrics", exchange -> {
+            ServerPrometheusMetrics metrics = prometheusMetricsProvider == null ? null : prometheusMetricsProvider.getIfAvailable();
+            String payload = metrics == null ? "" : metrics.scrape();
+            byte[] body = payload.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(body);

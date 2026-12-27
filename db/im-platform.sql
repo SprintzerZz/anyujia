@@ -177,3 +177,14 @@ create table `im_group_read_position`
     primary key (`group_id`, `user_id`),
     key `idx_user_id` (`user_id`)
 ) engine = innodb charset = utf8mb4 comment '群聊已读游标';
+
+create table `im_group_member_interval`
+(
+    `id`        bigint   not null auto_increment primary key comment 'id',
+    `group_id`  bigint   not null comment '群id',
+    `user_id`   bigint   not null comment '用户id',
+    `join_time` datetime not null comment '入群时间',
+    `quit_time` datetime default null comment '退群时间(NULL表示当前仍在群中)',
+    key `idx_group_user_join` (`group_id`, `user_id`, `join_time`),
+    key `idx_user_group` (`user_id`, `group_id`)
+) engine = innodb charset = utf8mb4 comment '群成员多次进退群可见时间区间';

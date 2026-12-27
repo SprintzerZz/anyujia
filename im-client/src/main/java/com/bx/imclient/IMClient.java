@@ -1,11 +1,13 @@
 package com.bx.imclient;
 
+import com.bx.imclient.sender.GroupDispatchReport;
 import com.bx.imclient.sender.IMSender;
 import com.bx.imcommon.enums.IMTerminalType;
 import com.bx.imcommon.model.IMBatchPrivateMessage;
 import com.bx.imcommon.model.IMGroupMessage;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMSystemMessage;
+import com.bx.imcommon.model.IMUserInfo;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 
@@ -106,6 +108,21 @@ public class IMClient {
      */
     public<T> void sendGroupMessage(IMGroupMessage<T> message){
         imSender.sendGroupMessage(message);
+    }
+
+    /**
+     * P3-10 按节点独立发送群聊消息并返回各节点投递明细，用于失败节点补偿与在线分布估算。
+     */
+    public <T> GroupDispatchReport sendGroupMessageWithReport(IMGroupMessage<T> message) {
+        return imSender.sendGroupMessageWithReport(message);
+    }
+
+    /**
+     * P3-10 仅向指定失败网关节点补偿重发群消息。
+     */
+    public <T> void pushGroupMessageToServer(Integer serverId, IMUserInfo sender, List<IMUserInfo> receivers,
+                                             Boolean sendResult, T data, String routeKey) {
+        imSender.pushGroupMessageToServer(serverId, sender, receivers, sendResult, data, routeKey);
     }
 
 

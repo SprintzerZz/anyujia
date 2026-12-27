@@ -1,0 +1,96 @@
+{
+  "time": "2026-12-23T08:16:26.793Z",
+  "engine": "SQLite (real disk WAL, exact im-uniapp sqliteDb.js schema)",
+  "D1_supergroup_50k_ingest": {
+    "total_messages_ingested": 50000,
+    "batch_size": 100,
+    "flat_p1": {
+      "total_ms": 2087.9,
+      "batch_latency": {
+        "count": 500,
+        "avg_ms": 4.136,
+        "p50_ms": 3.457,
+        "p95_ms": 5.335,
+        "p99_ms": 23.524,
+        "max_ms": 34.637
+      },
+      "stored_rows": 50000,
+      "db_file_kb": 19904
+    },
+    "sharded_p2": {
+      "total_ms": 1898.7,
+      "batch_latency": {
+        "count": 500,
+        "avg_ms": 3.766,
+        "p50_ms": 2.957,
+        "p95_ms": 13.698,
+        "p99_ms": 19.716,
+        "max_ms": 30.292
+      },
+      "retained_shards": 25,
+      "retained_messages": 5000,
+      "evicted_cold_shards": 225,
+      "db_file_kb": 2128,
+      "write_time_reduction_pct": 9.06,
+      "storage_reduction_pct": 89.31
+    }
+  },
+  "D2_cold_start_tail30": {
+    "flat_p1": {
+      "count": 200,
+      "avg_ms": 0.086,
+      "p50_ms": 0.069,
+      "p95_ms": 0.194,
+      "p99_ms": 0.313,
+      "max_ms": 0.323
+    },
+    "sharded_p2": {
+      "count": 200,
+      "avg_ms": 0.34,
+      "p50_ms": 0.292,
+      "p95_ms": 0.543,
+      "p99_ms": 0.726,
+      "max_ms": 0.959
+    }
+  },
+  "D3_cross_shard_pagination": {
+    "flat_p1": {
+      "count": 200,
+      "avg_ms": 0.065,
+      "p50_ms": 0.055,
+      "p95_ms": 0.12,
+      "p99_ms": 0.175,
+      "max_ms": 0.181
+    },
+    "sharded_p2": {
+      "count": 200,
+      "avg_ms": 0.193,
+      "p50_ms": 0.15,
+      "p95_ms": 0.324,
+      "p99_ms": 0.583,
+      "max_ms": 0.617
+    }
+  },
+  "D4_cold_start_skip_hydration": {
+    "p1_no_persisted_skips": {
+      "syncCalls": 1,
+      "continuousSeqNo": 1000
+    },
+    "p2_hydrated_from_conv_shard_meta": {
+      "syncCalls": 0,
+      "continuousSeqNo": 1016
+    },
+    "redundant_sync_reduction_pct": 100
+  },
+  "D5_50_groups_global_lru_eviction": {
+    "groups": 50,
+    "msgs_per_group": 1500,
+    "shards_before_prune": 425,
+    "shards_evicted": 225,
+    "shards_after_prune": 200,
+    "global_cap": 200,
+    "prune_duration_ms": 113.73,
+    "active_tail_shards_pinned": "50/50",
+    "all_tail_shards_preserved": true
+  }
+}

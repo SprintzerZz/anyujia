@@ -1,5 +1,14 @@
 import Dexie from 'dexie';
 import DB, { RECENT_EMOJI_MAX } from "./db.js";
+import {
+	buildShardKey,
+	computeShardIdsForRange,
+	extractRangeFromShards,
+	extractRecentFromShards,
+	groupMessagesByShard,
+	mergeMessagesIntoShard,
+	selectShardsToEvict
+} from './shardedMessageCache.js';
 
 const DB_NAME_PREFIX = 'im-app-';
 
@@ -27,6 +36,16 @@ class ImIndexedDB extends DB {
 			groups: 'id',
 			recentEmojis: 'text,usedAt'
 		});
+		this.db.version(6).stores({
+			config: 'key',
+			conversations: 'key',
+			messages: 'localId,id,[convKey+seqNo+sendTime]',
+			friends: 'id',
+			groups: 'id',
+			recentEmojis: 'text,usedAt',
+			messageShards: 'shardKey,convKey,[convKey+shardId],lastAccessAt',
+			convShardMeta: 'convKey,updatedAt'
+		});
 	}
 
 	close() {
@@ -39,9 +58,11 @@ class ImIndexedDB extends DB {
 	}
 
 	async deleteConversationByKey(convKey) {
-		return this.db.transaction('rw', this.db.conversations, this.db.messages, async () => {
+		return this.db.transaction('rw', [this.db.conversations, this.db.messages, this.db.messageShards, this.db.convShardMeta], async () => {
 			await this.db.conversations.delete(convKey);
 			await this.db.messages.where("convKey").equals(convKey).delete();
+			await this.db.messageShards.where("convKey").equals(convKey).delete();
+			await this.db.convShardMeta.delete(convKey);
 		});
 	}
 
@@ -54,39 +75,75 @@ class ImIndexedDB extends DB {
 	}
 
 	async saveConversationAndMessage(conversations, messages) {
-		return this.db.transaction('rw', this.db.conversations, this.db.messages, async () => {
+		await this.db.transaction('rw', [this.db.conversations, this.db.messages, this.db.messageShards], async () => {
 			await this.db.conversations.bulkPut(conversations);
 			await this.db.messages.bulkPut(messages);
-		})
+			await this._upsertShardsInTx(messages);
+		});
+		if (messages && messages.length >= 20) {
+			this.pruneColdShards().catch(() => {});
+		}
 	}
 
-	/**
-	 * 向上加载某个会话的历史消息
-	 * @param {string} convKey   会话key
-	 * @param {number} minSeqNo    最小消息序号
-	 * @param {object} maxSeqNo  最大消息序号
-	 */
+	async _upsertShardsInTx(messages) {
+		const groups = groupMessagesByShard(messages);
+		if (!groups.size) return;
+		const keys = Array.from(groups.keys());
+		const existingList = await this.db.messageShards.bulkGet(keys);
+		const now = Date.now();
+		const toPut = [];
+		for (let i = 0; i < keys.length; i++) {
+			const bucket = groups.get(keys[i]);
+			toPut.push(mergeMessagesIntoShard(bucket.convKey, bucket.shardId, existingList[i], bucket.messages, now));
+		}
+		await this.db.messageShards.bulkPut(toPut);
+	}
+
 	async findPageMessage(convKey, minSeqNo, maxSeqNo) {
-		// 构建查询范围
+		const shardIds = computeShardIdsForRange(minSeqNo, maxSeqNo);
+		if (shardIds.length > 0 && shardIds.length <= 20) {
+			const keys = shardIds.map((id) => buildShardKey(convKey, id));
+			const shards = await this.db.messageShards.bulkGet(keys);
+			const present = shards.filter(Boolean);
+			if (present.length > 0) {
+				const now = Date.now();
+				this.db.messageShards.bulkPut(present.map((s) => Object.assign({}, s, { lastAccessAt: now }))).catch(() => {});
+				const fromShards = extractRangeFromShards(present, minSeqNo, maxSeqNo);
+				if (present.length === shardIds.length && fromShards.length > 0) {
+					return fromShards;
+				}
+			}
+		}
 		const lower = [convKey, minSeqNo, 0];
 		const upper = [convKey, maxSeqNo, Infinity];
 		const messages = await this.db.messages
 			.where('[convKey+seqNo+sendTime]')
-			.between(lower, upper, true, true) // 后面两个true是包含边界值
+			.between(lower, upper, true, true)
 			.toArray();
 		return messages;
 	}
 
 	async deleteMessageByLocalId(localId) {
-		return await this.db.messages.update(localId, { deleted: true });
+		const existing = await this.db.messages.where('localId').equals(localId).first();
+		await this.db.messages.update(localId, { deleted: true });
+		if (existing && existing.convKey && existing.seqNo && Number(existing.seqNo) > 0) {
+			await this._upsertShardsInTx([Object.assign({}, existing, { deleted: true })]);
+		}
 	}
 
 	async deleteMessageByConvKey(convKey) {
-		return await this.db.messages.where("convKey").equals(convKey).delete();
+		return this.db.transaction('rw', [this.db.messages, this.db.messageShards, this.db.convShardMeta], async () => {
+			await this.db.messages.where("convKey").equals(convKey).delete();
+			await this.db.messageShards.where("convKey").equals(convKey).delete();
+			await this.db.convShardMeta.delete(convKey);
+		});
 	}
 
 	async saveMessage(message) {
-		return await this.db.messages.put(message);
+		return this.db.transaction('rw', [this.db.messages, this.db.messageShards], async () => {
+			await this.db.messages.put(message);
+			await this._upsertShardsInTx([message]);
+		});
 	}
 
 	async findMessageById(convKey, messageId) {
@@ -106,6 +163,20 @@ class ImIndexedDB extends DB {
 	}
 
 	async findRecentMessagesByConvKey(convKey, limit) {
+		const tailShards = await this.db.messageShards
+			.where('[convKey+shardId]')
+			.between([convKey, Dexie.minKey], [convKey, Dexie.maxKey], true, true)
+			.reverse()
+			.limit(Math.max(2, Math.ceil(limit / 100) + 1))
+			.toArray();
+		if (tailShards.length > 0) {
+			const fromShards = extractRecentFromShards(tailShards, limit);
+			if (fromShards.length >= limit || tailShards.length < 2) {
+				const now = Date.now();
+				this.db.messageShards.bulkPut(tailShards.map((s) => Object.assign({}, s, { lastAccessAt: now }))).catch(() => {});
+				return fromShards;
+			}
+		}
 		const messages = await this.db.messages
 			.where('[convKey+seqNo+sendTime]')
 			.between([convKey, Dexie.minKey, 0], [convKey, Dexie.maxKey, Infinity], true, true)
@@ -113,6 +184,31 @@ class ImIndexedDB extends DB {
 			.limit(limit)
 			.toArray();
 		return messages.reverse();
+	}
+
+	async loadConvSkipRanges(convKey) {
+		const meta = await this.db.convShardMeta.get(convKey);
+		return meta && meta.skipRanges ? meta.skipRanges.map((r) => ({ ...r })) : [];
+	}
+
+	async saveConvSkipRanges(convKey, skipRanges) {
+		const existing = await this.db.convShardMeta.get(convKey);
+		await this.db.convShardMeta.put({
+			convKey,
+			skipRanges: skipRanges || [],
+			minCachedSeqNo: (existing && existing.minCachedSeqNo) || 0,
+			maxCachedSeqNo: (existing && existing.maxCachedSeqNo) || 0,
+			shardCount: (existing && existing.shardCount) || 0,
+			updatedAt: Date.now()
+		});
+	}
+
+	async pruneColdShards(opts) {
+		const allShards = await this.db.messageShards.toArray();
+		const evictKeys = selectShardsToEvict(allShards, opts);
+		if (!evictKeys.length) return 0;
+		await this.db.messageShards.bulkDelete(evictKeys);
+		return evictKeys.length;
 	}
 
 	async findAllFriends() {

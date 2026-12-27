@@ -40,5 +40,10 @@ public class IMPrivateMessage<T> {
      */
     private T data;
 
+    /**
+     * Kafka 分区路由键（如 p:{minId}:{maxId}），保证同一会话优先路由到固定分区
+     */
+    private String routeKey;
+
 
 }

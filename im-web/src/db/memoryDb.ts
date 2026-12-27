@@ -1,13 +1,15 @@
 import type { FriendVO } from '@/api/friend/types';
 import type { GroupVO } from '@/api/group/types';
-import type { ChatMessage, Conversation } from '@/types';
+import type { ChatMessage, Conversation, SeqRange } from '@/types';
 import BaseDB, { RECENT_EMOJI_MAX } from './base';
+import type { ShardPruneOptions } from './shardedMessageCache';
 
 /** 内存版会话与消息存储，API 与 Dexie 版 indexDb 一致 */
 class ImMemoryDB extends BaseDB {
   conversationMap = new Map<string, Conversation>();
   messageMap = new Map<string, ChatMessage>();
   convMessageMap = new Map<string, Map<string, ChatMessage>>();
+  skipRangeMap = new Map<string, SeqRange[]>();
   recentEmojiList: string[] = [];
 
   open(userId: number | string) {
@@ -15,6 +17,7 @@ class ImMemoryDB extends BaseDB {
     this.conversationMap = new Map();
     this.messageMap = new Map();
     this.convMessageMap = new Map();
+    this.skipRangeMap = new Map();
     this.recentEmojiList = [];
   }
 
@@ -22,6 +25,7 @@ class ImMemoryDB extends BaseDB {
     this.conversationMap = new Map();
     this.messageMap = new Map();
     this.convMessageMap = new Map();
+    this.skipRangeMap = new Map();
     this.recentEmojiList = [];
     super.close();
   }
@@ -32,6 +36,7 @@ class ImMemoryDB extends BaseDB {
 
   async deleteConversationByKey(convKey: string) {
     this.conversationMap.delete(convKey);
+    this.skipRangeMap.delete(convKey);
     const convMessages = this.convMessageMap.get(convKey);
     if (!convMessages) {
       return;
@@ -116,6 +121,18 @@ class ImMemoryDB extends BaseDB {
         }
         return Number(a.sendTime) - Number(b.sendTime);
       });
+  }
+
+  async loadConvSkipRanges(convKey: string): Promise<SeqRange[]> {
+    return (this.skipRangeMap.get(convKey) || []).map((r) => ({ ...r }));
+  }
+
+  async saveConvSkipRanges(convKey: string, skipRanges: SeqRange[]): Promise<void> {
+    this.skipRangeMap.set(convKey, (skipRanges || []).map((r) => ({ ...r })));
+  }
+
+  async pruneColdShards(_opts?: ShardPruneOptions): Promise<number> {
+    return 0;
   }
 
   async findAllFriends() {

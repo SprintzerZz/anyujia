@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { historyPrivateMessage, syncPrivateMessage } from '@/api/privateMessage';
 import { historyGroupMessage, syncGroupMessage } from '@/api/groupMessage';
-import { checkMessageTail } from '@/api/messageSync';
+import { checkMessageTail, reportReorderMetrics } from '@/api/messageSync';
 import type { UserVO } from '@/api/user/types';
 import { getDB } from '@/db';
 import { useUserStore } from '@/stores/user';
@@ -643,7 +643,14 @@ export const useChatStore = defineStore('chat', () => {
     },
     fetchTails: (friendIds, groupIds) => checkMessageTail({ friendIds, groupIds }, true),
     isPrivateConv: (conv) => conv.type == CONVERSATION_TYPE.PRIVATE,
-    isGroupConv: (conv) => conv.type == CONVERSATION_TYPE.GROUP
+    isGroupConv: (conv) => conv.type == CONVERSATION_TYPE.GROUP,
+    metricsPlatform: 'web',
+    onReportMetrics: (batch) => reportReorderMetrics(batch),
+    onSkipRangesUpdated: async (convKey, incomingRanges) => {
+      const merged = mergeSkipRanges(historySkipRangeMap.get(convKey) || [], incomingRanges, 1);
+      historySkipRangeMap.set(convKey, merged);
+      await getDB().saveConvSkipRanges(convKey, merged);
+    }
   });
 
   /** 统一消息接收与合并入口（支持实时消息、本地发送中占位、撤回指令） */
@@ -776,6 +783,13 @@ export const useChatStore = defineStore('chat', () => {
       }
     }
     // 多加1是为了查询时修正边界值
+    if (!historySkipRangeMap.has(convKey)) {
+      const cachedSkips = await getDB().loadConvSkipRanges(convKey);
+      if (cachedSkips.length > 0) {
+        historySkipRangeMap.set(convKey, cachedSkips);
+        coordinator.hydrateSkipRanges(convKey, cachedSkips);
+      }
+    }
     minSeqNo.value = displayMax + 1;
     hasMoreNextMessage.value = false;
     messages.value = [];
@@ -913,6 +927,7 @@ export const useChatStore = defineStore('chat', () => {
       if (syncRes?.confirmed !== false && syncRes?.skipRanges?.length) {
         const merged = mergeSkipRanges(historySkipRangeMap.get(convKey) || [], syncRes.skipRanges, 1);
         historySkipRangeMap.set(convKey, merged);
+        await getDB().saveConvSkipRanges(convKey, merged);
       }
       if (syncRes?.syncStartSeqNo && syncRes.syncStartSeqNo > conv.minSeqNo) {
         conv.minSeqNo = syncRes.syncStartSeqNo;

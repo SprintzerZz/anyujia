@@ -2,6 +2,7 @@ package com.bx.imcommon.mq;
 
 import com.bx.imcommon.contant.IMRedisKey;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.stereotype.Component;
@@ -11,10 +12,13 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Maps the existing logical queue names to Kafka-compatible topic names.
- * Node queues ({@code <queue>:<serverId>}) are consumed by exactly one im-server and keep a single partition
- * for ordering; they are created by the owning node before it accepts connections. Shared queues are consumed
- * by every instance of a service and get several partitions so the instances can share the load.
+ * Maps logical queue names to Kafka-compatible topic names and partition counts.
+ *
+ * <p>P2 evolution: once client-side seqNo reordering is in place, node queues ({@code <queue>:<serverId>})
+ * no longer need to be restricted to 1 partition. They now scale across {@code im.kafka.node-partitions}
+ * partitions keyed by conversation/group id so each im-server can consume and fan out in parallel, while
+ * preserving per-conversation partition locality. Setting {@code im.kafka.node-partitions=1} restores the
+ * legacy single-partition topology.
  */
 @Component
 public class MQTopology {
@@ -25,15 +29,23 @@ public class MQTopology {
 
     private final KafkaAdmin admin;
     private final short replicationFactor;
+    private final int nodePartitions;
     private final int sharedPartitions;
     private final Set<String> declared = ConcurrentHashMap.newKeySet();
 
+    public MQTopology(KafkaAdmin admin, short replicationFactor, int sharedPartitions) {
+        this(admin, replicationFactor, 4, sharedPartitions);
+    }
+
+    @Autowired
     public MQTopology(KafkaAdmin admin,
                       @Value("${im.kafka.replication-factor:1}") short replicationFactor,
+                      @Value("${im.kafka.node-partitions:4}") int nodePartitions,
                       @Value("${im.kafka.shared-partitions:4}") int sharedPartitions) {
         this.admin = admin;
         this.replicationFactor = replicationFactor;
-        this.sharedPartitions = sharedPartitions;
+        this.nodePartitions = Math.max(1, nodePartitions);
+        this.sharedPartitions = Math.max(1, sharedPartitions);
     }
 
     public String topicName(String queue) {
@@ -50,6 +62,18 @@ public class MQTopology {
 
     public boolean isNodeQueue(String queue) {
         return NODE_QUEUES.stream().anyMatch(q -> queue.startsWith(q + ":"));
+    }
+
+    public int partitionsFor(String queue) {
+        return isNodeQueue(queue) ? nodePartitions : sharedPartitions;
+    }
+
+    public int getNodePartitions() {
+        return nodePartitions;
+    }
+
+    public int getSharedPartitions() {
+        return sharedPartitions;
     }
 
     public void ensureNodeTopics(long serverId) {
@@ -80,7 +104,7 @@ public class MQTopology {
             if (declared.contains(topic)) {
                 return;
             }
-            int partitions = isNodeQueue(queue) ? 1 : sharedPartitions;
+            int partitions = partitionsFor(queue);
             // The DLQ must have as many partitions as the source: the recoverer keeps the record's partition.
             admin.createOrModifyTopics(new NewTopic(topic, partitions, replicationFactor),
                     new NewTopic(dlqTopic(topic), partitions, replicationFactor));

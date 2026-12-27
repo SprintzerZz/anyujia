@@ -71,6 +71,23 @@ start_platform() {
     --im.rate-limit.message-sync.window-seconds=${SYNC_USER_WINDOW:-10} \
     --im.rate-limit.group-sync.limit=${SYNC_GROUP_LIMIT:-500} \
     --im.rate-limit.group-sync.window-seconds=${SYNC_GROUP_WINDOW:-10} \
+    --im.kafka.node-partitions=${KAFKA_NODE_PARTITIONS:-4} \
+    --im.kafka.shared-partitions=${KAFKA_SHARED_PARTITIONS:-4} \
+    --im.kafka.node-consumer-concurrency=${KAFKA_NODE_CONSUMER_CONCURRENCY:-4} \
+    --im.kafka.shared-consumer-concurrency=${KAFKA_SHARED_CONSUMER_CONCURRENCY:-2} \
+    --im.kafka.publisher-threads=${KAFKA_PUBLISHER_THREADS:-4} \
+    --im.observability.storm-window-ms=${STORM_WINDOW_MS:-10000} \
+    --im.observability.storm-threshold=${STORM_THRESHOLD:-50} \
+    --im.observability.storm-cooldown-ms=${STORM_COOLDOWN_MS:-10000} \
+    --im.message.idempotency.enabled=${IM_MESSAGE_IDEMPOTENCY_ENABLED:-true} \
+    --im.message.idempotency.db-fallback=${IM_MESSAGE_IDEMPOTENCY_DB_FALLBACK:-false} \
+    --im.rate-limit.fanout.enabled=${IM_FANOUT_RATE_LIMIT_ENABLED:-false} \
+    --im.rate-limit.fanout.global-tokens-per-sec=${IM_FANOUT_GLOBAL_TOKENS_PER_SEC:-400000} \
+    --im.rate-limit.fanout.global-burst-tokens=${IM_FANOUT_GLOBAL_BURST_TOKENS:-600000} \
+    --im.rate-limit.fanout.group-tokens-per-sec=${IM_FANOUT_GROUP_TOKENS_PER_SEC:-150000} \
+    --im.rate-limit.fanout.group-burst-tokens=${IM_FANOUT_GROUP_BURST_TOKENS:-250000} \
+    --im.rate-limit.fanout.node-tokens-per-sec=${IM_FANOUT_NODE_TOKENS_PER_SEC:-250000} \
+    --im.rate-limit.fanout.node-burst-tokens=${IM_FANOUT_NODE_BURST_TOKENS:-350000} \
     --im.push.enabled=false \
     --im.bench.fault.enabled=${FAULT_ENABLED:-true} \
     --im.bench.group-legacy-lock=${GROUP_LEGACY_LOCK:-false} \
@@ -110,6 +127,24 @@ start_server() {
     --websocket.pre-encoded-heartbeat=${WS_PRE_ENCODED_HB:-true} \
     --im.bench.broadcast-frame-reuse=${BROADCAST_FRAME_REUSE:-true} \
     --im.bench.hot-log-enabled=${HOT_LOG_ENABLED:-false} \
+    --im.kafka.node-partitions=${KAFKA_NODE_PARTITIONS:-4} \
+    --im.kafka.shared-partitions=${KAFKA_SHARED_PARTITIONS:-4} \
+    --im.kafka.node-consumer-concurrency=${KAFKA_NODE_CONSUMER_CONCURRENCY:-4} \
+    --im.kafka.shared-consumer-concurrency=${KAFKA_SHARED_CONSUMER_CONCURRENCY:-2} \
+    --im.kafka.publisher-threads=${KAFKA_PUBLISHER_THREADS:-4} \
+    --im.push.result-mode=${IM_PUSH_RESULT_MODE:-ALL} \
+    --im.push.event-loop-batch-enabled=${IM_PUSH_EVENT_LOOP_BATCH_ENABLED:-true} \
+    --im.push.event-loop-chunk-size=${IM_PUSH_EVENT_LOOP_CHUNK_SIZE:-64} \
+    --im.push.max-pending-targets-per-loop=${IM_PUSH_MAX_PENDING_TARGETS_PER_LOOP:-65536} \
+    --im.push.flush-coalesce-enabled=${IM_PUSH_FLUSH_COALESCE_ENABLED:-true} \
+    --im.push.flush-coalesce-max-frames=${IM_PUSH_FLUSH_COALESCE_MAX_FRAMES:-16} \
+    --im.push.flush-coalesce-delay-ms=${IM_PUSH_FLUSH_COALESCE_DELAY_MS:-1} \
+    --im.push.write-buffer-low-water-mark=${IM_PUSH_WRITE_BUFFER_LOW:-32768} \
+    --im.push.write-buffer-high-water-mark=${IM_PUSH_WRITE_BUFFER_HIGH:-131072} \
+    --im.push.backpressure-enabled=${IM_PUSH_BACKPRESSURE_ENABLED:-true} \
+    --im.push.slow-degrade-after-ms=${IM_PUSH_SLOW_DEGRADE_AFTER_MS:-1000} \
+    --im.push.slow-close-after-ms=${IM_PUSH_SLOW_CLOSE_AFTER_MS:-10000} \
+    --im.push.allow-degrade-to-sync=${IM_PUSH_ALLOW_DEGRADE_TO_SYNC:-true} \
     --im.health.port=$hport \
     --im.shutdown.unready-wait-ms=${SHUTDOWN_UNREADY_MS:-1000} \
     --im.shutdown.reconnect-window-ms=${SHUTDOWN_RECONNECT_WINDOW_MS:-5000} \
@@ -176,6 +211,17 @@ case "$ACTION" in
     echo -n "server2 stats: "; curl -s http://127.0.0.1:18881/health/stats || echo DOWN; echo
     echo -n "platform1 health: "; curl -s http://127.0.0.1:18889/actuator/health || echo DOWN; echo
     echo -n "platform2 health: "; curl -s http://127.0.0.1:18899/actuator/health || echo DOWN; echo
+    ;;
+  reset-kafka-topics)
+    stop_one platform1; stop_one platform2; stop_one server1; stop_one server2
+    pkill -9 -u ubuntu -x java 2>/dev/null || true
+    sleep 1
+    TOPICS=$(sudo docker exec boxim-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list 2>/dev/null | grep '^im\.' || true)
+    for t in $TOPICS; do
+      sudo docker exec boxim-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --delete --topic "$t" >/dev/null 2>&1 || true
+    done
+    sleep 2
+    echo "Deleted Kafka im.* topics"
     ;;
   reset-state)
     stop_one platform1; stop_one platform2; stop_one server1; stop_one server2

@@ -2,6 +2,7 @@ package com.bx.imserver.netty.ws;
 
 import com.bx.imserver.netty.IMChannelHandler;
 import com.bx.imserver.netty.IMServer;
+import com.bx.imserver.netty.push.GroupPushProperties;
 import com.bx.imserver.netty.ws.endecode.MessageProtocolDecoder;
 import com.bx.imserver.netty.ws.endecode.MessageProtocolEncoder;
 import cn.hutool.core.util.StrUtil;
@@ -17,6 +18,7 @@ import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.timeout.IdleStateHandler;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -57,6 +59,9 @@ public class WebSocketServer implements IMServer {
     /** 对照实验开关（默认 false 复用全局 ObjectMapper；设为 true 时还原每帧 new ObjectMapper） */
     @Value("${websocket.fresh-mapper-per-frame:false}")
     private boolean freshMapperPerFrame = false;
+
+    @Autowired(required = false)
+    private GroupPushProperties pushProperties;
 
     private volatile boolean ready = false;
 
@@ -111,7 +116,9 @@ public class WebSocketServer implements IMServer {
                 // 过小会在重连风暴时丢弃 SYN，客户端要等 1s 以上的重传；实际上限取 min(该值, net.core.somaxconn)
                 .option(ChannelOption.SO_BACKLOG, 1024)
                 // 表示连接保活，相当于心跳机制，默认为7200s
-                .childOption(ChannelOption.SO_KEEPALIVE, true);
+                .childOption(ChannelOption.SO_KEEPALIVE, true)
+                // P3-08 显式配置 Netty 写缓冲区高低水位，配合 channelWritabilityChanged 及时感知慢连接
+                .childOption(ChannelOption.WRITE_BUFFER_WATER_MARK, resolveWriteBufferWaterMark());
 
         try {
             // 绑定端口，启动select线程，轮询监听channel事件，监听到事件之后就会交给从线程池处理
@@ -150,6 +157,12 @@ public class WebSocketServer implements IMServer {
         }
         this.ready = false;
         log.info("websocket server 停止");
+    }
+
+    private WriteBufferWaterMark resolveWriteBufferWaterMark() {
+        int low = pushProperties != null ? Math.max(8 * 1024, pushProperties.getWriteBufferLowWaterMark()) : 32 * 1024;
+        int high = pushProperties != null ? Math.max(low * 2, pushProperties.getWriteBufferHighWaterMark()) : 128 * 1024;
+        return new WriteBufferWaterMark(low, high);
     }
 
 

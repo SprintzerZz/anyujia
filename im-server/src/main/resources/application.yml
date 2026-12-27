@@ -23,8 +23,37 @@ spring:
 im:
   kafka:
     replication-factor: ${KAFKA_REPLICATION_FACTOR:1}
+    node-partitions: ${KAFKA_NODE_PARTITIONS:4}
     shared-partitions: ${KAFKA_SHARED_PARTITIONS:4}
+    node-consumer-concurrency: ${KAFKA_NODE_CONSUMER_CONCURRENCY:4}
+    shared-consumer-concurrency: ${KAFKA_SHARED_CONSUMER_CONCURRENCY:2}
+    publisher-threads: ${KAFKA_PUBLISHER_THREADS:4}
     send-timeout-ms: ${KAFKA_SEND_TIMEOUT_MS:5000}
+  # P3-04 ~ P3-07 群消息推送链路优化配置
+  push:
+    result-mode: ${IM_PUSH_RESULT_MODE:ALL}
+    event-loop-batch-enabled: ${IM_PUSH_EVENT_LOOP_BATCH_ENABLED:true}
+    event-loop-chunk-size: ${IM_PUSH_EVENT_LOOP_CHUNK_SIZE:64}
+    max-pending-targets-per-loop: ${IM_PUSH_MAX_PENDING_TARGETS_PER_LOOP:65536}
+    max-pending-bytes-per-loop: ${IM_PUSH_MAX_PENDING_BYTES_PER_LOOP:67108864}
+    flush-coalesce-enabled: ${IM_PUSH_FLUSH_COALESCE_ENABLED:true}
+    flush-coalesce-max-frames: ${IM_PUSH_FLUSH_COALESCE_MAX_FRAMES:16}
+    flush-coalesce-delay-ms: ${IM_PUSH_FLUSH_COALESCE_DELAY_MS:1}
+    failure-log-summary-interval-seconds: ${IM_PUSH_FAILURE_LOG_SUMMARY_INTERVAL_SECONDS:10}
+    # P3-08 Netty 写水位、慢连接背压与过载状态机
+    write-buffer-low-water-mark: ${IM_PUSH_WRITE_BUFFER_LOW:32768}
+    write-buffer-high-water-mark: ${IM_PUSH_WRITE_BUFFER_HIGH:131072}
+    backpressure-enabled: ${IM_PUSH_BACKPRESSURE_ENABLED:true}
+    max-channel-buffer-frames: ${IM_PUSH_MAX_CHANNEL_BUFFER_FRAMES:64}
+    max-channel-buffer-bytes: ${IM_PUSH_MAX_CHANNEL_BUFFER_BYTES:262144}
+    max-channel-buffer-wait-ms: ${IM_PUSH_MAX_CHANNEL_BUFFER_WAIT_MS:1000}
+    max-global-buffer-bytes: ${IM_PUSH_MAX_GLOBAL_BUFFER_BYTES:67108864}
+    slow-degrade-after-ms: ${IM_PUSH_SLOW_DEGRADE_AFTER_MS:1000}
+    slow-close-after-ms: ${IM_PUSH_SLOW_CLOSE_AFTER_MS:10000}
+    allow-degrade-to-sync: ${IM_PUSH_ALLOW_DEGRADE_TO_SYNC:true}
+    overload-sample-interval-ms: ${IM_PUSH_OVERLOAD_SAMPLE_INTERVAL_MS:1000}
+    overload-trigger-windows: ${IM_PUSH_OVERLOAD_TRIGGER_WINDOWS:3}
+    overload-recover-cooldown-windows: ${IM_PUSH_OVERLOAD_RECOVER_COOLDOWN_WINDOWS:30}
   # K8s 探针端口,与长连接端口分开
   health:
     enable: true

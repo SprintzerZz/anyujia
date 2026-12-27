@@ -16,7 +16,8 @@
 ### 1. IM 高并发与可靠性演进
 
 * **Kafka 集群转发与节点治理**：
-  * 私聊、群聊、系统消息按目标 `serverId` 路由至独立单分区 Kafka Topic，保证单节点有序推送；推送类消息失败直接进入 `.dlq` 死信队列避免重复推送，其余消息重试后进死信。
+  * 按目标 `serverId` 路由到节点 Topic。默认采用 4 个分区、4 个消费线程和 4 个发布线程。私聊按会话、群聊按群 ID 选择分区，让不同会话并行处理。客户端按 `seq_no` 校验最终展示顺序。
+  * 批量消费时逐条隔离异常，记录死信队列（DLQ）投递结果。群消息发送用 `localId` 识别重试，部分网关投递失败时按失败节点补偿。
   * 发送回执、用户上下线事件与客户端送达 ACK 使用多分区共享 Topic（默认 `KAFKA_SHARED_PARTITIONS=4`），支持 `im-platform` 多实例分摊消费。
   * `im-server` 通过心跳标记 `im:server:alive:${serverId}` 维护存活，由 `NodeTopicCleanTask` 定时清理过期节点 Topic 与消费组。
 * **私聊 / 群聊写前暂存与异步批量入库**：
@@ -29,7 +30,7 @@
   * `ReadPositionStore` 使用 **Redis Lua** 原子推进私聊/群聊已读游标（`newId > oldId` 单调不回退、无锁防并发乱序），仅在游标真正推进时触发多端 `READED` 同步与对方 `RECEIPT` 回执。
   * 私聊已读剥离全局批量锁，合并脏区间后由 `200ms` 后台任务区间更新 MySQL（刷库前校验待写队列下界防止 `UPDATE` 早于 `INSERT`），离线与历史拉取自动叠加 Redis 最新水位线保障读己所写一致。
   * 群聊已读 `500ms` 异步批量 `UPSERT (GREATEST)` 持久化至 `im_group_read_position`（缓存缺失时 Lua 无覆盖回源 + 24h 防穿透）；群回执按 `300ms` 时间窗口原子合并，消除大群同时打开时的 `HGETALL` 与推送风暴。
-  * 交互式链路时序图见 [doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)。
+  * 交互式链路时序图见 [已读回执时序图](docs/optimization/diagrams/im_read_receipt_flow.html)。
 * **会话消息端到端有序性与补拉风暴治理**：
   * 服务端基于 Redis Lua 分配单调会话 `seq_no`；Web（`im-web/src/utils/messageReorder.ts`）与移动端（`im-uniapp/common/messageReorder.js`）维护持久化 `continuousSeqNo`、`maxSeqNo`、`Map` 乱序缓冲区（上限 100 条、低序号优先保留）及 `runSerial` 串行合并入口，解决多实例并发乱序与重复展示。
   * 新增 `/message/private/sync`、`/message/group/sync` 与尾部静默缺口校验 `/message/sync/tail`，服务端结合成员进退群边界、会话删除、消息过期与 `hasPending()/flushPending()` 在途落库状态返回 `syncStartSeqNo`、`skipRanges` 与 `confirmed`，确保不误跳未落库消息。
@@ -57,17 +58,36 @@
 
 ---
 
-## 内网实测压测数据摘要
+## P2 / P3 性能优化与压测
 
-完整双服务器全链路专项压测报告、14 张可视化图表、原始实测数据与一键复现套件见 [bench/reports/FINAL_BENCHMARK_REPORT.md](bench/reports/FINAL_BENCHMARK_REPORT.md) 与 [bench/README.md](bench/README.md)（测试环境：腾讯云同可用区双台 8C15G 云主机，私网 RTT 均值 `0.048ms`、双向带宽 `5.61 / 11.22 Gbps`；业务机同宿 2×`im-platform` + 2×`im-server` + MySQL 8.0 / Redis 7.2 / Kafka 3.8 KRaft / MinIO / Nginx，中间件仅绑定 `127.0.0.1`）：
+**三个千人群同时推送时，稳态接收吞吐从 25.9 万提升到 68.0 万条/秒，端到端 P99 从 48.1 秒降到 672 毫秒。** 这是同一轮 P3 不限速对照实验的结果。接收吞吐按终端收到的消息计数，一条群消息可对应多次接收。
+
+| 测试场景 | 优化方式 | 实测结果 |
+| --- | --- | --- |
+| [P2 · 10 个百人群并发](docs/optimization/reports/P2_BENCHMARK_REPORT.md) | Kafka 分区、消费线程和发布线程从 1/1/1 调到 4/4/4 | 端到端 P99 从 18.39 秒降到 1.46 秒 |
+| [P2 · Web 本地缓存](docs/optimization/charts/p2_04_local_sharded_cache_bench.png) | IndexedDB 按消息序号分片，合并批量写入 | 5 万条写入从 6.77 秒降到 1.64 秒。冷启动读取末尾 30 条的 P99 从 5.9 毫秒升到 242.4 毫秒 |
+| [P3 · 3 个千人群持续 10 分钟](docs/optimization/reports/P3_BENCHMARK_REPORT.md) | 以每秒 450 次发送请求为目标，按 Netty EventLoop 批量写入并合并 Flush | 稳态接收 44.9 万条/秒，端到端 P99 为 213.9 毫秒，送达率和落库率均为 100% |
+| [P3 · 1% 和 5% 慢连接](docs/optimization/charts/p3_04_reliability_and_backpressure.png) | 根据写缓冲水位隔离慢连接，恢复时通过尾序号核对和补拉补齐消息 | 两组健康端实时送达率均为 100%，慢端补拉后消息完整率均为 100% |
+
+![P3 三个千人群逐项开启回执精简、批量写入、合并 Flush、背压和限流的对照结果](docs/optimization/charts/p3_01_ab_ablation_3x1000.png)
+
+**如何读图**　上面的不限速对照使用 G0 和 G4。G4 仅回传失败结果（`IM_PUSH_RESULT_MODE=FAILURE_ONLY`），仓库默认回传全部结果（`ALL`）。G5 另开入口扇出限流，本轮拒绝了 86.3% 的发送请求，不能直接用其 P99 衡量相同负载下的收益。
+
+[全部报告与 22 张图表](docs/optimization/README.md) · [P3 原始数据](bench/raw-results/p3/) · [本地出图与双机复现](docs/optimization/guides/BENCHMARK.md) · [Prometheus 告警与 Grafana 看板](deploy/monitoring/)
+
+### 早期基线与三项专项测试
+
+下表摘自[双机全链路总报告](docs/optimization/reports/FINAL_BENCHMARK_REPORT.md)和早期基线。各阶段的硬件、并发量与持续时间不同，建议在同一报告内比较优化前后的结果。
+
+双机全链路测试使用腾讯云同一可用区的两台 8C15G 云主机，私网 RTT 均值为 `0.048ms`，双向带宽为 `5.61 / 11.22 Gbps`。业务机上同时部署 2×`im-platform` + 2×`im-server` + MySQL 8.0 / Redis 7.2 / Kafka 3.8 KRaft / MinIO / Nginx，中间件仅绑定 `127.0.0.1`。
 
 | 压测专项 | 核心实测结果 | 详细报告 |
 | :--- | :--- | :--- |
-| **大群扇出与无锁批写** | 100 人热群（120s 稳态）TPS `315 → 2,352`（**7.5 倍**）、E2E P99 `745 → 31ms`（**-95.8%**），35.3 万条消息合并为 1,576 次批量 `INSERT`（均值 `224.2` 条/批，**写库 SQL 次数降 99.55%**）；千人群持续推送 **58.6 万条/秒**（2 分钟实收 7,047 万帧），27 组压测送达与落库完整率均 **100%** | [GROUP_FANOUT_BENCHMARK.md](bench/reports/GROUP_FANOUT_BENCHMARK.md) |
-| **消息有序性与可靠性** | 多实例并发注入 `66.2%~71.1%` 原始到达乱序（真实 Chrome DOM 验证 `78.6%`）→ **最终提交与展示乱序均 0%**；1 万条重复注入 0 误显、10 类异步落库一致性场景 0 非法跳过；千人群补拉 100ms 峰值 `977 → 208`（**-78.7%**）、`/sync` P99 `203.9 → 6.7ms`（**-96.7%**）；客户端重排额外延迟仅 `2.1ms`，缺失恢复率 **100%** | [MESSAGE_ORDERING_BENCHMARK.md](bench/reports/MESSAGE_ORDERING_BENCHMARK.md) |
-| **海量长连接与心跳调优** | 双 `im-server` 承载 **30 万真实鉴权 WS 长连接 15 分钟稳态**（存活 **99.97%**、心跳 **100%**、CPU 均值 `8.3%`、均摊 ~`4.1KB/连接`）；10 万连接 5s 高频心跳下 Epoll + 共享编解码 + 预编码心跳使双实例 CPU 降 **39.7%**、单机 Eden 分配降 **90.2%**（JFR 实证消除反射与 NIO 锁热点）；10 万在线活跃私聊 E2E P99 `12.4~14.2ms` | [LONG_CONNECTION_BENCHMARK.md](bench/reports/LONG_CONNECTION_BENCHMARK.md) |
-| **双节点 `SIGTERM` 优雅下线** | 1k / 10k / 50k 真实连接持续 200 QPS 流量下 `SIGTERM` `7.6~8.1s` 退出，存量连接迁移成功率 **100%**、异常断连 `0`、不可用窗口 **0 秒**；较 `SIGKILL` 崩溃单秒重连洪峰 `3,980 → 1,024 conn/s`（**-74.3%**）、E2E Max 由 `55s` 压至 `27ms` | [LONG_CONNECTION_BENCHMARK.md](bench/reports/LONG_CONNECTION_BENCHMARK.md) |
-| **私聊极限吞吐（2026-11-10 基线）** | 1,000 在线全量 ACK 下 `5,058 → 7,067 msg/s（+40%）`，30 万条 0 丢失 / 0 重复，2.5 万会话 `seq` 0 断档 / 0 倒置 | [deploy/bench/README.md](deploy/bench/README.md) |
+| **大群扇出与无锁批写** | 100 人热群（120s 稳态）TPS `315 → 2,352`（**7.5 倍**）、E2E P99 `745 → 31ms`（**-95.8%**），35.3 万条消息合并为 1,576 次批量 `INSERT`（均值 `224.2` 条/批，**写库 SQL 次数降 99.55%**）；千人群持续推送 **58.6 万条/秒**（2 分钟实收 7,047 万帧），27 组压测送达与落库完整率均 **100%** | [大群扇出](docs/optimization/reports/GROUP_FANOUT_BENCHMARK.md) |
+| **消息有序性与可靠性** | 多实例并发注入 `66.2%~71.1%` 原始到达乱序（真实 Chrome DOM 验证 `78.6%`）→ **最终提交与展示乱序均 0%**；1 万条重复注入 0 误显、10 类异步落库一致性场景 0 非法跳过；千人群补拉 100ms 峰值 `977 → 208`（**-78.7%**）、`/sync` P99 `203.9 → 6.7ms`（**-96.7%**）；客户端重排额外延迟仅 `2.1ms`，缺失恢复率 **100%** | [消息保序](docs/optimization/reports/MESSAGE_ORDERING_BENCHMARK.md) |
+| **海量长连接与心跳调优** | 双 `im-server` 承载 **30 万真实鉴权 WS 长连接 15 分钟稳态**（存活 **99.97%**、心跳 **100%**、CPU 均值 `8.3%`、均摊 ~`4.1KB/连接`）；10 万连接 5s 高频心跳下 Epoll + 共享编解码 + 预编码心跳使双实例 CPU 降 **39.7%**、单机 Eden 分配降 **90.2%**（JFR 实证消除反射与 NIO 锁热点）；10 万在线活跃私聊 E2E P99 `12.4~14.2ms` | [长连接与下线](docs/optimization/reports/LONG_CONNECTION_BENCHMARK.md) |
+| **双节点 `SIGTERM` 优雅下线** | 1k / 10k / 50k 真实连接持续 200 QPS 流量下 `SIGTERM` `7.6~8.1s` 退出，存量连接迁移成功率 **100%**、异常断连 `0`、不可用窗口 **0 秒**；较 `SIGKILL` 崩溃单秒重连洪峰 `3,980 → 1,024 conn/s`（**-74.3%**）、E2E Max 由 `55s` 压至 `27ms` | [长连接与下线](docs/optimization/reports/LONG_CONNECTION_BENCHMARK.md) |
+| **私聊极限吞吐（2026-11-10 基线）** | 1,000 在线全量 ACK 下 `5,058 → 7,067 msg/s（+40%）`，30 万条 0 丢失 / 0 重复，2.5 万会话 `seq` 0 断档 / 0 倒置 | [早期基线](docs/optimization/reports/BASELINE_2026-11-10.md) |
 
 ---
 
@@ -82,9 +102,9 @@
 ├── im-web           # Web 客户端与运营管理端（Vue 3 + TypeScript + Vite）
 ├── im-uniapp        # 移动端（uni-app，支持 App / H5 / 微信小程序）
 ├── db               # MySQL 基础建表脚本与按模块拆分的增量迁移 SQL
-├── bench            # 双服务器全链路压测套件、14 张实测图表、专项/总报告与原始结果
+├── bench            # 双服务器压测套件与原始数据
 ├── deploy           # Docker / Kubernetes / Nginx 部署配置与旧版 boxbench 压测工具
-└── doc              # 交互式链路时序图（如 im_read_receipt_flow.html）与技术资料
+└── docs             # 优化报告、压测图表、复现指南与协作模板
 ```
 
 ---
@@ -109,6 +129,8 @@
    * **租房业务**：依次执行 `v_rent_1.0.sql` → `v_rent_2.0.sql` → `v_rent_3.0.sql` → `v_rent_4.0_ref_house_id.sql`
    * **开放平台**（启用 `open-platform.enabled=true` 时）：依次执行 `v_open_1.0.sql` → `v_open_1.1_outbox_claim.sql`
    * **老库平滑升级**（如已有旧版 box-im 库）：按需补齐 `v_4.1_message_archive.sql` ~ `v_4.4_group_read_position.sql`
+   * **P2 群消息可见范围**　旧库执行 [v4.5 成员区间迁移](db/更新脚本/v_4.5_group_member_interval.sql)，回填现有成员记录。新库的基础脚本已建表。
+   * **P3 群消息重试查询**　新旧库均需检查 `im_group_message`。缺少 `idx_group_send_local` 时执行一次 [v4.6 索引脚本](db/更新脚本/v_4.6_group_message_local_id_idx.sql)。该索引为普通联合索引。
 
 ### 3. 启动后端服务
 
@@ -141,11 +163,8 @@ npm run dev
 
 ## 相关文档
 
-* 双服务器全链路专项压测总报告（大群扇出 / 保序与可靠性 / 30万长连接与优雅下线）：[bench/reports/FINAL_BENCHMARK_REPORT.md](bench/reports/FINAL_BENCHMARK_REPORT.md)
-* 压测套件一键部署与复现指南：[bench/README.md](bench/README.md)
-* Docker / K8s 部署与优雅下线说明：[deploy/README.md](deploy/README.md)
-* 早期单机私聊/群聊压测基线：[deploy/bench/README.md](deploy/bench/README.md)
-* 已读未读与回执优化交互式时序图：[doc/im_read_receipt_flow.html](doc/im_read_receipt_flow.html)
+* [全部文档](docs/README.md) · [性能优化与压测](docs/optimization/README.md) · [压测复现指南](docs/optimization/guides/BENCHMARK.md)
+* [Web 客户端开发](im-web/README.md) · [Docker / K8s 部署与优雅下线](deploy/README.md)
 
 ---
 

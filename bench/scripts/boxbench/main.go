@@ -64,29 +64,40 @@ var (
 	syncRecover     = flag.Bool("sync-recover", false, "drain: call /message/private/sync after drop to measure recovery")
 )
 
-// ---------- histogram (10us buckets, up to 60s) ----------
-const bucketUs = 10
-const maxBuckets = 6_000_000
+// ---------- two-tier histogram (0..10s @ 100us, 10s..300s @ 1ms, explicit overflow bucket) ----------
+const (
+	fineStepUs    = 100              // 0.1ms resolution up to 10s
+	fineMaxUs     = 10_000_000       // 10s
+	fineBuckets   = fineMaxUs / fineStepUs // 100,000 buckets
+	coarseStepUs  = 1_000            // 1ms resolution from 10s..300s
+	coarseMaxUs   = 300_000_000      // 300s upper bound
+	coarseBuckets = (coarseMaxUs - fineMaxUs) / coarseStepUs // 290,000 buckets
+	totalBuckets  = fineBuckets + coarseBuckets
+)
 
 type Hist struct {
-	b     []uint64
-	count uint64
-	sum   uint64
-	max   uint64
+	b        []uint64
+	overflow uint64
+	count    uint64
+	sum      uint64
+	max      uint64
 }
 
-func NewHist() *Hist { return &Hist{b: make([]uint64, maxBuckets+1)} }
+func NewHist() *Hist { return &Hist{b: make([]uint64, totalBuckets)} }
 
 func (h *Hist) Add(d time.Duration) {
 	us := uint64(d.Microseconds())
 	if d < 0 {
 		us = 0
 	}
-	i := us / bucketUs
-	if i > maxBuckets {
-		i = maxBuckets
+	if us < fineMaxUs {
+		atomic.AddUint64(&h.b[us/fineStepUs], 1)
+	} else if us < coarseMaxUs {
+		idx := fineBuckets + (us-fineMaxUs)/coarseStepUs
+		atomic.AddUint64(&h.b[idx], 1)
+	} else {
+		atomic.AddUint64(&h.overflow, 1)
 	}
-	atomic.AddUint64(&h.b[i], 1)
 	atomic.AddUint64(&h.count, 1)
 	atomic.AddUint64(&h.sum, us)
 	for {
@@ -97,9 +108,21 @@ func (h *Hist) Add(d time.Duration) {
 	}
 }
 
+func bucketUpperMs(idx int) float64 {
+	if idx < fineBuckets {
+		return float64(uint64(idx+1)*fineStepUs) / 1000.0
+	}
+	return float64(fineMaxUs+uint64(idx-fineBuckets+1)*coarseStepUs) / 1000.0
+}
+
 func (h *Hist) Snapshot() map[string]float64 {
 	n := atomic.LoadUint64(&h.count)
-	r := map[string]float64{"count": float64(n)}
+	ovf := atomic.LoadUint64(&h.overflow)
+	r := map[string]float64{
+		"count":          float64(n),
+		"overflow_count": float64(ovf),
+		"upper_bound_ms": float64(coarseMaxUs) / 1000.0,
+	}
 	if n == 0 {
 		return r
 	}
@@ -110,15 +133,21 @@ func (h *Hist) Snapshot() map[string]float64 {
 	for i := range h.b {
 		acc += atomic.LoadUint64(&h.b[i])
 		for qi < len(qs) && float64(acc) >= qs[qi]*float64(n) {
-			r[names[qi]+"_ms"] = float64((uint64(i)+1)*bucketUs) / 1000
+			r[names[qi]+"_ms"] = bucketUpperMs(i)
 			qi++
 		}
 		if qi == len(qs) {
 			break
 		}
 	}
-	r["avg_ms"] = float64(atomic.LoadUint64(&h.sum)) / float64(n) / 1000
-	r["max_ms"] = float64(atomic.LoadUint64(&h.max)) / 1000
+	maxMs := float64(atomic.LoadUint64(&h.max)) / 1000.0
+	// Any quantile falling into overflow reports max_ms rather than silently capping at 60s
+	for qi < len(qs) {
+		r[names[qi]+"_ms"] = maxMs
+		qi++
+	}
+	r["avg_ms"] = float64(atomic.LoadUint64(&h.sum)) / float64(n) / 1000.0
+	r["max_ms"] = maxMs
 	return r
 }
 
@@ -155,6 +184,7 @@ var (
 	cSendTimeout, cSendRateLimited  int64
 	cRecvPrivate, cRecvGroup        int64
 	cRecvDup, cRecvOutOfOrder       int64
+	cSyncHintsRecv                  int64
 	cAckSent                        int64
 	cExpected                       int64
 	cHbSent, cHbPong                int64
@@ -527,6 +557,8 @@ func (c *Client) readLoop(conn *websocket.Conn) {
 					go c.handleReconnect(conn, rd.MaxDelayMs, true)
 				}
 			}
+		case 8:
+			atomic.AddInt64(&cSyncHintsRecv, 1)
 		case 2:
 			noteErr("force logout")
 		}
@@ -835,10 +867,16 @@ func reporter(stop chan struct{}) {
 	}
 }
 
-func drain(expected func() int64, got func() int64) time.Duration {
+type drainStats struct {
+	Total      time.Duration
+	ActiveRecv time.Duration
+	IdleWait   time.Duration
+}
+
+func drainWithStats(expected func() int64, got func() int64) drainStats {
 	st := time.Now()
 	last := got()
-	lastChange := time.Now()
+	lastChange := st
 	for got() < expected() {
 		time.Sleep(200 * time.Millisecond)
 		if g := got(); g != last {
@@ -848,7 +886,16 @@ func drain(expected func() int64, got func() int64) time.Duration {
 			break
 		}
 	}
-	return time.Since(st)
+	end := time.Now()
+	return drainStats{
+		Total:      end.Sub(st),
+		ActiveRecv: lastChange.Sub(st),
+		IdleWait:   end.Sub(lastChange),
+	}
+}
+
+func drain(expected func() int64, got func() int64) time.Duration {
+	return drainWithStats(expected, got).Total
 }
 
 func wsURLDist(clients map[int64]*Client) map[string]int {
@@ -890,14 +937,29 @@ func summary(extra map[string]any) {
 		}
 	}
 
+	sendAttempts := cSendOK + cSendFail
+	sendRejectRate := 0.0
+	sendFailRate := 0.0
+	if sendAttempts > 0 {
+		sendRejectRate = float64(cSendRateLimited) / float64(sendAttempts)
+		sendFailRate = float64(cSendFail) / float64(sendAttempts)
+	}
+	gotTotal := cRecvPrivate + cRecvGroup
+	unreceived := cExpected - gotTotal
+	if unreceived < 0 {
+		unreceived = 0
+	}
+
 	res := map[string]any{
 		"time": time.Now().Format(time.RFC3339), "mode": *mode, "label": *label, "args": os.Args[1:],
 		"conn_ok": cConnOK, "conn_fail": cConnFail, "conn_closed": cConnClosed,
 		"hb_sent": hbSent, "hb_pong": hbPong, "hb_success_rate": hbRate,
 		"warmup_send_ok": cWarmupSendOK, "warmup_recv_group": cWarmupRecvGroup, "warmup_recv_private": cWarmupRecvPrivate,
-		"send_ok": cSendOK, "send_fail": cSendFail, "send_timeout": cSendTimeout, "send_rate_limited": cSendRateLimited,
-		"recv_private": cRecvPrivate, "recv_group": cRecvGroup,
-		"ack_sent": cAckSent, "expected": cExpected,
+		"send_total_attempts": sendAttempts, "send_ok": cSendOK, "send_fail": cSendFail,
+		"send_timeout": cSendTimeout, "send_rate_limited": cSendRateLimited,
+		"send_reject_rate": sendRejectRate, "send_fail_rate": sendFailRate,
+		"recv_private": cRecvPrivate, "recv_group": cRecvGroup, "sync_hints_recv": atomic.LoadInt64(&cSyncHintsRecv),
+		"ack_sent": cAckSent, "expected": cExpected, "unreceived_count": unreceived,
 		"upstream_dist": up,
 		"connect_latency": connHist.Snapshot(), "http_latency": httpHist.Snapshot(), "e2e_latency": e2eHist.Snapshot(),
 		"errors": topErr,
@@ -1194,9 +1256,11 @@ func main() {
 			_ = gi
 		}
 
-		// Warmup phase (if configured)
+		// Warmup phase (if configured; honors -qps so warmup does not saturate gateway before steady state)
 		if *warmupDur > 0 {
-			log.Printf("group warmup for %v with %d senders...", *warmupDur, len(tasks))
+			log.Printf("group warmup for %v with %d senders (qps=%.1f)...", *warmupDur, len(tasks), *qps)
+			paceStart = time.Now()
+			atomic.StoreInt64(&paceN, 0)
 			wEnd := time.Now().Add(*warmupDur)
 			var wwg sync.WaitGroup
 			for _, t := range tasks {
@@ -1204,6 +1268,10 @@ func main() {
 				go func(t senderTask) {
 					defer wwg.Done()
 					for time.Now().Before(wEnd) && !shuttingDown.Load() {
+						pace()
+						if time.Now().After(wEnd) {
+							break
+						}
 						sendTagged("/message/group/send", t.token, map[string]any{"groupId": t.gid}, 'w')
 					}
 				}(t)
@@ -1262,9 +1330,11 @@ func main() {
 		wg.Wait()
 		sendElapsed := time.Since(st)
 		recvAtSendEnd := atomic.LoadInt64(&cRecvGroup)
-		d := drain(func() int64 { return atomic.LoadInt64(&cExpected) }, func() int64 { return atomic.LoadInt64(&cRecvGroup) })
+		ds := drainWithStats(func() int64 { return atomic.LoadInt64(&cExpected) }, func() int64 { return atomic.LoadInt64(&cRecvGroup) })
 		total := time.Since(st)
+		closeStart := time.Now()
 		shuttingDown.Store(true)
+		closeElapsed := time.Since(closeStart)
 
 		exp := atomic.LoadInt64(&cExpected)
 		got := atomic.LoadInt64(&cRecvGroup)
@@ -1273,23 +1343,26 @@ func main() {
 			comp = float64(got) / float64(exp)
 		}
 		summary(map[string]any{
-			"group_size":               *groupSize,
-			"groups":                   len(gs),
-			"online_ratio":             *onlineRatio,
-			"online_clients":           len(clients),
-			"senders_total":            len(tasks),
-			"msg_size":                 *msgSize,
-			"warmup_seconds":           warmupDur.Seconds(),
-			"send_seconds":             sendElapsed.Seconds(),
-			"send_qps":                 float64(cSendOK) / sendElapsed.Seconds(),
-			"recv_during_send":         recvAtSendEnd,
-			"steady_delivery_rate":     float64(recvAtSendEnd) / sendElapsed.Seconds(),
-			"total_seconds":            total.Seconds(),
-			"drain_seconds":            d.Seconds(),
-			"push_rate":                float64(got) / total.Seconds(),
-			"delivery_completeness":    comp,
-			"loss":                     exp - got,
-			"ws_url_dist":              wsURLDist(clients),
+			"group_size":                *groupSize,
+			"groups":                    len(gs),
+			"online_ratio":              *onlineRatio,
+			"online_clients":            len(clients),
+			"senders_total":             len(tasks),
+			"msg_size":                  *msgSize,
+			"warmup_seconds":            warmupDur.Seconds(),
+			"send_seconds":              sendElapsed.Seconds(),
+			"send_qps":                  float64(cSendOK) / sendElapsed.Seconds(),
+			"recv_during_send":          recvAtSendEnd,
+			"steady_delivery_rate":      float64(recvAtSendEnd) / sendElapsed.Seconds(),
+			"total_seconds":             total.Seconds(),
+			"drain_seconds":             ds.Total.Seconds(),
+			"drain_active_recv_seconds": ds.ActiveRecv.Seconds(),
+			"drain_idle_wait_seconds":   ds.IdleWait.Seconds(),
+			"close_cleanup_seconds":     closeElapsed.Seconds(),
+			"push_rate":                 float64(got) / total.Seconds(),
+			"delivery_completeness":     comp,
+			"loss":                      exp - got,
+			"ws_url_dist":               wsURLDist(clients),
 		})
 
 	case "login", "pull":

@@ -1,0 +1,8 @@
+{
+  "ping_summary": [
+    "10 packets transmitted, 10 received, 0% packet loss, time 1865ms",
+    "rtt min/avg/max/mdev = 0.039/0.071/0.190/0.045 ms"
+  ],
+  "iperf_fwd_gbps": 5.883,
+  "iperf_rev_gbps": 5.862
+}

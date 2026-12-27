@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 群聊消息写前暂存与定时批量入库（与 PrivateMessageBatchStore 对称）。
@@ -36,6 +38,7 @@ public class GroupMessageBatchStore {
     private static final long CODE_NO_ID_COUNTER = 0;
     private static final long CODE_ID_OVERFLOW = -1;
     private static final long CODE_NO_SEQ = -2;
+    private static final long CODE_DUPLICATE = -3;
 
     /**
      * KEYS: id 计数器、待写 hash、待写 id zset、群序号、群最大 id；ARGV: 去掉结尾 } 的消息 JSON、最大 id 过期秒数。
@@ -52,6 +55,32 @@ public class GroupMessageBatchStore {
                     "redis.call('ZADD', KEYS[3], id, member); " +
                     "redis.call('SET', KEYS[5], member, 'EX', ARGV[2]); return {id, seq}", List.class);
 
+    /**
+     * P3-03 原子幂等入队：
+     * KEYS[1..5] 同 ENQUEUE，KEYS[6]=幂等键；
+     * ARGV[1]=JSON前缀, ARGV[2]=maxId TTL, ARGV[3]=sendTimeMs, ARGV[4]=contentHash, ARGV[5]=幂等TTL。
+     * 若幂等键已存在，在自增 id/seq 前直接返回 {-3, 0}，避免重复分配序号。
+     */
+    @SuppressWarnings("rawtypes")
+    private static final DefaultRedisScript<List> ENQUEUE_IDEMPOTENT = new DefaultRedisScript<>(
+            "if redis.call('EXISTS', KEYS[6]) == 1 then return {-3, 0} end; " +
+                    "if redis.call('EXISTS', KEYS[1]) == 0 then return {0, 0} end; " +
+                    "if redis.call('EXISTS', KEYS[4]) == 0 then return {-2, 0} end; " +
+                    "if tonumber(redis.call('GET', KEYS[1])) >= 9007199254740991 then return {-1, 0} end; " +
+                    "local id=redis.call('INCR', KEYS[1]); local seq=redis.call('INCR', KEYS[4]); " +
+                    "local member=string.format('%.0f', id); " +
+                    "redis.call('HSET', KEYS[2], member, ARGV[1] .. '\"seqNo\":' .. string.format('%.0f', seq) .. '}'); " +
+                    "redis.call('ZADD', KEYS[3], id, member); " +
+                    "redis.call('SET', KEYS[5], member, 'EX', ARGV[2]); " +
+                    "redis.call('SET', KEYS[6], member .. '|' .. string.format('%.0f', seq) .. '|' .. ARGV[3] .. '|' .. ARGV[4] .. '|0', 'EX', ARGV[5]); " +
+                    "return {id, seq}", List.class);
+
+    private static final DefaultRedisScript<Long> MARK_IDEMPOTENT_PUBLISHED = new DefaultRedisScript<>(
+            "local v = redis.call('GET', KEYS[1]); if not v then return 0 end; " +
+                    "if string.sub(v, -2) == '|0' then " +
+                    "redis.call('SET', KEYS[1], string.sub(v, 1, -3) .. '|1', 'KEEPTTL'); return 1 end; return 0",
+            Long.class);
+
     private static final DefaultRedisScript<Long> ACK = new DefaultRedisScript<>(
             "for i=1,#ARGV do redis.call('HDEL', KEYS[1], ARGV[i]); " +
                     "redis.call('ZREM', KEYS[2], ARGV[i]); end; return #ARGV", Long.class);
@@ -59,6 +88,8 @@ public class GroupMessageBatchStore {
     private final StringRedisTemplate redis;
     private final JdbcTemplate jdbc;
     private final RedissonClient redisson;
+    private final AtomicInteger consecutiveFlushFailures = new AtomicInteger();
+    private final AtomicLong lastFlushSuccessMs = new AtomicLong(System.currentTimeMillis());
 
     private void initializeCounter() {
         RLock lock = redisson.getLock(RedisKey.IM_LOCK_GROUP_MESSAGE_ID_INIT);
@@ -135,6 +166,106 @@ public class GroupMessageBatchStore {
         throw new IllegalStateException("无法分配群聊消息 ID，或 ID 已超出客户端可精确表示的范围");
     }
 
+    /**
+     * P3-03 原子分配群消息 id、群内 seq_no、写入待落库暂存区并写入幂等映射。
+     *
+     * @return {@code true} 表示本次新建分配成功；{@code false} 表示幂等键已存在（未消耗新 id/seqNo）
+     */
+    public boolean enqueueNewIdempotent(GroupMessage message, String seqKey, String maxIdKey, long maxIdTtlSeconds,
+                                        String idempKey, String contentHash, long idempTtlSeconds,
+                                        Runnable seqInitializer) {
+        List<String> keys = List.of(RedisKey.IM_GROUP_MESSAGE_ID_COUNTER, RedisKey.IM_GROUP_MESSAGE_PENDING,
+                RedisKey.IM_GROUP_MESSAGE_PENDING_IDS, seqKey, maxIdKey, idempKey);
+        message.setId(null);
+        message.setSeqNo(null);
+        String json = JSON.toJSONString(message);
+        String prefix = json.length() > 2 ? json.substring(0, json.length() - 1) + "," : "{";
+        String ttl = Long.toString(maxIdTtlSeconds);
+        String sendTimeMs = Long.toString(message.getSendTime() != null
+                ? message.getSendTime().getTime() : System.currentTimeMillis());
+        String idempTtl = Long.toString(Math.max(60L, idempTtlSeconds));
+        for (int attempt = 0; attempt < 4; attempt++) {
+            List<?> result = redis.execute(ENQUEUE_IDEMPOTENT, keys, prefix, ttl, sendTimeMs, contentHash, idempTtl);
+            long code = result == null || result.isEmpty() ? CODE_ID_OVERFLOW : ((Number) result.get(0)).longValue();
+            if (code > 0) {
+                message.setId(code);
+                message.setSeqNo(((Number) result.get(1)).longValue());
+                return true;
+            }
+            if (code == CODE_DUPLICATE) {
+                return false;
+            }
+            if (code == CODE_NO_ID_COUNTER) {
+                initializeCounter();
+            } else if (code == CODE_NO_SEQ) {
+                seqInitializer.run();
+            } else {
+                break;
+            }
+        }
+        throw new IllegalStateException("无法分配群聊消息 ID，或 ID 已超出客户端可精确表示的范围");
+    }
+
+    public static String buildIdempotencyKey(Long groupId, Long sendId, String localId) {
+        return RedisKey.IM_GROUP_MESSAGE_IDEMPOTENCY + ":" + groupId + ":" + sendId + ":" + localId;
+    }
+
+    public IdempotencyRecord findIdempotencyRecord(String idempKey) {
+        if (idempKey == null || idempKey.isBlank()) {
+            return null;
+        }
+        String raw = redis.opsForValue().get(idempKey);
+        return IdempotencyRecord.parse(raw);
+    }
+
+    public void saveIdempotencyRecordIfAbsent(String idempKey, IdempotencyRecord record, long ttlSeconds) {
+        if (idempKey == null || record == null) {
+            return;
+        }
+        redis.opsForValue().setIfAbsent(idempKey, record.encode(),
+                java.time.Duration.ofSeconds(Math.max(60L, ttlSeconds)));
+    }
+
+    public void markIdempotentPublished(String idempKey) {
+        if (idempKey == null || idempKey.isBlank()) {
+            return;
+        }
+        try {
+            redis.execute(MARK_IDEMPOTENT_PUBLISHED, List.of(idempKey));
+        } catch (Exception e) {
+            log.warn("更新群聊消息幂等发布状态失败, key:{}", idempKey, e);
+        }
+    }
+
+    public record IdempotencyRecord(long id, long seqNo, long sendTimeMs, String contentHash, boolean published) {
+
+        public String encode() {
+            return id + "|" + seqNo + "|" + sendTimeMs + "|" + (contentHash == null ? "" : contentHash)
+                    + "|" + (published ? "1" : "0");
+        }
+
+        public static IdempotencyRecord parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            String[] parts = raw.split("\\|", 5);
+            if (parts.length < 5) {
+                return null;
+            }
+            try {
+                return new IdempotencyRecord(
+                        Long.parseLong(parts[0]),
+                        Long.parseLong(parts[1]),
+                        Long.parseLong(parts[2]),
+                        parts[3],
+                        "1".equals(parts[4])
+                );
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
     public GroupMessage findPending(Long id) {
         Object json = redis.opsForHash().get(RedisKey.IM_GROUP_MESSAGE_PENDING, id.toString());
         if (json == null) {
@@ -158,6 +289,33 @@ public class GroupMessageBatchStore {
     public boolean hasPending() {
         Long count = redis.opsForZSet().zCard(RedisKey.IM_GROUP_MESSAGE_PENDING_IDS);
         return count != null && count > 0;
+    }
+
+    /** 返回当前待刷库群消息数量（供 P3-09/P3-11 观测与存储保护使用）。 */
+    public long getPendingCount() {
+        Long count = redis.opsForZSet().zCard(RedisKey.IM_GROUP_MESSAGE_PENDING_IDS);
+        return count == null ? 0L : count;
+    }
+
+    /** 返回当前待刷库队列中最老消息的滞留年龄（毫秒）；队列为空返回 0。 */
+    public long getOldestPendingAgeMs() {
+        Long minId = findMinPendingId();
+        if (minId == null) {
+            return 0L;
+        }
+        GroupMessage oldest = findPending(minId);
+        if (oldest == null || oldest.getSendTime() == null) {
+            return 0L;
+        }
+        return Math.max(0L, System.currentTimeMillis() - oldest.getSendTime().getTime());
+    }
+
+    public int getConsecutiveFlushFailures() {
+        return consecutiveFlushFailures.get();
+    }
+
+    public long getLastFlushSuccessMs() {
+        return lastFlushSuccessMs.get();
     }
 
     public Long getSeqValue(String seqKey) {
@@ -220,7 +378,10 @@ public class GroupMessageBatchStore {
             int flushed;
             try {
                 flushed = flushBatch();
+                consecutiveFlushFailures.set(0);
+                lastFlushSuccessMs.set(System.currentTimeMillis());
             } catch (Exception e) {
+                consecutiveFlushFailures.incrementAndGet();
                 log.error("群聊消息批量入库失败，待写消息保留以便重试", e);
                 return;
             } finally {

@@ -15,6 +15,8 @@ public final class RedisKey {
     public static final String IM_LOCK_GROUP_MESSAGE_BATCH = "im:lock:message:group:batch";
     public static final String IM_GROUP_MESSAGE_ID_COUNTER = "im:message:group:id:counter";
     public static final String IM_LOCK_GROUP_MESSAGE_ID_INIT = "im:lock:message:group:id:init";
+    /** 群聊消息发送幂等映射（key = im:message:group:idemp:{groupId}:{sendId}:{localId}） */
+    public static final String IM_GROUP_MESSAGE_IDEMPOTENCY = "im:message:group:idemp";
 
     /**
      *  用户状态 无值:空闲  1:正在忙
@@ -182,6 +184,23 @@ public final class RedisKey {
      * 滑动窗口限流
      */
     public static final String IM_RATE_LIMIT = "im:rate:limit";
+
+    /**
+     * P3-09 基于扇出成本的共享令牌桶限流前缀（group / node / global）
+     */
+    public static final String IM_FANOUT_RATE_LIMIT = "im:rate:fanout";
+
+    /**
+     * P3-08 网关节点实时负载快照（im:server:load:{serverId}）
+     */
+    public static final String IM_SERVER_LOAD_PREFIX = "im:server:load";
+
+    /**
+     * P3-10 群消息部分节点 Kafka 投递失败补偿队列（Hash 内容 + ZSet 下次重试时间戳）
+     */
+    public static final String IM_GROUP_DELIVERY_RETRY_HASH = "im:message:group:delivery:retry";
+    public static final String IM_GROUP_DELIVERY_RETRY_ZSET = "im:message:group:delivery:retry:zset";
+    public static final String IM_LOCK_GROUP_DELIVERY_RETRY = "im:lock:message:group:delivery:retry";
 
     /**
      * 好友信息最大版本号

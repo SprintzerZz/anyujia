@@ -11,12 +11,14 @@ import com.bx.imcommon.model.*;
 import com.bx.imcommon.mq.RedisMQTemplate;
 import com.bx.imcommon.mq.MQPublisher;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class IMSender {
@@ -88,6 +90,7 @@ public class IMSender {
         batch.setSendToSelf(message.getSendToSelf());
         batch.setSendResult(message.getSendResult());
         batch.setData(message.getData());
+        batch.setRouteKey(message.getRouteKey());
         sendBatchPrivateMessage(batch);
     }
 
@@ -146,7 +149,7 @@ public class IMSender {
             }
             for (Map.Entry<Integer, List<IMUserInfo>> entry : serverMap.entrySet()) {
                 pushPrivateMessage(entry.getKey(), sender, entry.getValue(), message.getSendResult(),
-                        message.getData());
+                        message.getData(), message.getRouteKey());
             }
         }
         // 自己的其它终端在线则入队；sendResult 固定 false，与单条私聊「同步给自己」行为一致
@@ -156,7 +159,7 @@ public class IMSender {
                 Integer serverId = (Integer)serverIds.get(recvKeyCount + i);
                 if (serverId != null) {
                     List<IMUserInfo> receivers = List.of(new IMUserInfo(senderId, selfOtherTerminals.get(i)));
-                    pushPrivateMessage(serverId, sender, receivers, false, message.getData());
+                    pushPrivateMessage(serverId, sender, receivers, false, message.getData(), message.getRouteKey());
                 }
             }
         }
@@ -172,6 +175,19 @@ public class IMSender {
     }
 
     public <T> void sendGroupMessage(IMGroupMessage<T> message) {
+        GroupDispatchReport report = sendGroupMessageWithReport(message);
+        if (report.hasFailures()) {
+            throw new IllegalStateException("群消息部分或全部网关节点 Kafka 投递失败, failedServers="
+                    + report.getFailedServerReceivers().keySet());
+        }
+    }
+
+    /**
+     * P3-10 按节点独立发送群消息并返回投递明细：
+     * 单个网关节点 Kafka 发送失败时不会中断其余健康节点投递，失败节点及其接收终端记录在报告中供补偿重试。
+     */
+    public <T> GroupDispatchReport sendGroupMessageWithReport(IMGroupMessage<T> message) {
+        GroupDispatchReport report = new GroupDispatchReport();
         // 根据群聊每个成员所连的IM-server，进行分组
         List<Long> recvIds = message.getRecvIds();
         List<Integer> recvTerminals = message.getRecvTerminals();
@@ -225,25 +241,38 @@ public class IMSender {
                     offlineUsers.add(entry.getValue());
                 }
             }
-            // 逐个server发送
+            // 逐个server独立发送，单节点失败不中断其他节点
             for (Map.Entry<Integer, List<IMUserInfo>> entry : serverMap.entrySet()) {
-                pushGroupMessage(entry.getKey(), sender, entry.getValue(), message.getSendResult(), message.getData());
+                Integer serverId = entry.getKey();
+                List<IMUserInfo> targets = entry.getValue();
+                report.recordServerOnlineCount(serverId, targets.size());
+                try {
+                    pushGroupMessage(serverId, sender, targets, message.getSendResult(), message.getData(),
+                            message.getRouteKey());
+                    report.recordServerSuccess(serverId);
+                } catch (RuntimeException e) {
+                    log.error("群消息投递至网关节点失败, serverId:{}, routeKey:{}, targets:{}",
+                            serverId, message.getRouteKey(), targets.size(), e);
+                    report.recordServerFailure(serverId, targets);
+                }
             }
         }
         // 推送给自己的其他终端
         if (!selfKeys.isEmpty()) {
             Long senderId = sender.getId();
             for (int i = 0; i < selfKeys.size(); i++) {
-                // 获取终端连接的channelId
                 Integer serverId = (Integer)serverIds.get(recvKeyCount + i);
-                // 如果终端在线，将数据存储至redis，等待拉取推送
                 if (serverId != null) {
-                    // 自己的消息不需要回推消息结果
                     List<IMUserInfo> receivers = List.of(new IMUserInfo(senderId, selfOtherTerminals.get(i)));
-                    pushGroupMessage(serverId, sender, receivers, false, message.getData());
+                    try {
+                        pushGroupMessage(serverId, sender, receivers, false, message.getData(), message.getRouteKey());
+                    } catch (RuntimeException e) {
+                        log.warn("群消息同步至发送者其他终端失败, serverId:{}, userId:{}", serverId, senderId, e);
+                    }
                 }
             }
         }
+        report.setOfflineTargetCount(offlineUsers.size());
         // 对离线用户回复消息状态
         if (message.getSendResult() && !offlineUsers.isEmpty()) {
             IMBatchSendResult<T> result = new IMBatchSendResult<>();
@@ -252,6 +281,13 @@ public class IMSender {
             result.setData(message.getData());
             listenerMulticaster.multicast(IMListenerType.GROUP_MESSAGE, List.of(result));
         }
+        return report;
+    }
+
+    /** 供 P3-10 补偿服务仅针对失败网关节点重发原始群消息，不重复推送已成功节点。 */
+    public <T> void pushGroupMessageToServer(Integer serverId, IMUserInfo sender, List<IMUserInfo> receivers,
+                                             Boolean sendResult, T data, String routeKey) {
+        pushGroupMessage(serverId, sender, receivers, sendResult, data, routeKey);
     }
 
     public Map<Long, List<IMTerminalType>> getOnlineTerminal(List<Long> userIds) {
@@ -327,13 +363,13 @@ public class IMSender {
             logoutInfo.setType(type);
             logoutInfo.setReason(reason);
             String queueKey = String.join(":", IMRedisKey.IM_USER_FORCE_LOGOUT_QUEUE, serverId.toString());
-            mqPublisher.send(queueKey, logoutInfo);
+            mqPublisher.send(queueKey, "u:" + userId, logoutInfo);
         }
     }
 
-    /** 封装私聊 {@link IMRecvInfo} 并入对应 IM-server 的 Redis 私聊队列 */
+    /** 封装私聊 {@link IMRecvInfo} 并按会话路由键入对应 IM-server 的 Kafka 私聊分区 */
     private <T> void pushPrivateMessage(Integer serverId, IMUserInfo sender, List<IMUserInfo> receivers,
-                                        Boolean sendResult, T data) {
+                                        Boolean sendResult, T data, String routeKey) {
         IMRecvInfo recvInfo = new IMRecvInfo();
         recvInfo.setCmd(IMCmdType.PRIVATE_MESSAGE.code());
         recvInfo.setSender(sender);
@@ -342,12 +378,12 @@ public class IMSender {
         recvInfo.setSendResult(sendResult);
         recvInfo.setData(data);
         String queueKey = String.join(":", IMRedisKey.IM_MESSAGE_PRIVATE_QUEUE, serverId.toString());
-        mqPublisher.send(queueKey, recvInfo);
+        mqPublisher.send(queueKey, resolvePrivateRouteKey(routeKey, sender, receivers), recvInfo);
     }
 
-    /** 封装群聊 {@link IMRecvInfo} 并入对应 IM-server 的 Redis 群聊队列 */
+    /** 封装群聊 {@link IMRecvInfo} 并按群路由键入对应 IM-server 的 Kafka 群聊分区 */
     private <T> void pushGroupMessage(Integer serverId, IMUserInfo sender, List<IMUserInfo> receivers,
-                                      Boolean sendResult, T data) {
+                                      Boolean sendResult, T data, String routeKey) {
         IMRecvInfo recvInfo = new IMRecvInfo();
         recvInfo.setCmd(IMCmdType.GROUP_MESSAGE.code());
         recvInfo.setSender(sender);
@@ -356,7 +392,28 @@ public class IMSender {
         recvInfo.setSendResult(sendResult);
         recvInfo.setData(data);
         String queueKey = String.join(":", IMRedisKey.IM_MESSAGE_GROUP_QUEUE, serverId.toString());
-        // 推送至队列
-        mqPublisher.send(queueKey, recvInfo);
+        // 推送至多分区节点队列（按群路由键尽量保持同群局部有序）
+        mqPublisher.send(queueKey, resolveGroupRouteKey(routeKey, sender), recvInfo);
+    }
+
+    static String resolvePrivateRouteKey(String explicitKey, IMUserInfo sender, List<IMUserInfo> receivers) {
+        if (explicitKey != null && !explicitKey.isEmpty()) {
+            return explicitKey;
+        }
+        Long senderId = sender == null ? null : sender.getId();
+        if (senderId != null && receivers != null && !receivers.isEmpty() && receivers.get(0).getId() != null) {
+            Long recvId = receivers.get(0).getId();
+            long min = Math.min(senderId, recvId);
+            long max = Math.max(senderId, recvId);
+            return "p:" + min + ":" + max;
+        }
+        return senderId == null ? null : ("u:" + senderId);
+    }
+
+    static String resolveGroupRouteKey(String explicitKey, IMUserInfo sender) {
+        if (explicitKey != null && !explicitKey.isEmpty()) {
+            return explicitKey;
+        }
+        return (sender == null || sender.getId() == null) ? null : ("u:" + sender.getId());
     }
 }

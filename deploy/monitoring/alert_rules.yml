@@ -1,0 +1,118 @@
+groups:
+  - name: boxim_message_ordering_and_reliability
+    interval: 15s
+    rules:
+      - alert: ImClientOutOfOrderRateHigh
+        expr: |
+          (
+            sum(rate(im_client_messages_out_of_order_total[5m]))
+            /
+            clamp_min(sum(rate(im_client_messages_received_total[5m])), 1)
+          ) > 0.15
+          and sum(rate(im_client_messages_received_total[5m])) > 10
+        for: 2m
+        labels:
+          severity: warning
+          component: im-ordering
+        annotations:
+          summary: "客户端消息到达乱序率偏高 (>15%)"
+          description: "近 5 分钟客户端上报的原始到达乱序率为 {{ $value | humanizePercentage }}，请检查多实例发号至 Kafka 推送延迟与分区消费均衡。"
+
+      - alert: ImClientReorderWaitP99High
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le, chat_type) (rate(im_client_reorder_wait_seconds_bucket[5m]))
+          ) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+          component: im-ordering
+        annotations:
+          summary: "客户端消息重排等待 P99 超过 500ms"
+          description: "{{ $labels.chat_type }} 会话重排等待 P99 达 {{ $value }}s，可能存在下游消费抖动或消息缺口。"
+
+      - alert: ImGroupSyncStormDetected
+        expr: increase(im_sync_storm_detected_total[1m]) >= 1
+        for: 0m
+        labels:
+          severity: critical
+          component: im-sync
+        annotations:
+          summary: "检测到群聊补拉风暴事件"
+          description: "近 1 分钟检测到 {{ $value }} 次群聊补拉风暴（trigger={{ $labels.trigger }}），请排查 Netty 丢帧、网关抖动或广播积压。"
+
+      - alert: ImRateLimitRejectedSpike
+        expr: sum by (scene) (rate(im_rate_limit_rejected_total[1m])) > 20
+        for: 1m
+        labels:
+          severity: warning
+          component: im-rate-limit
+        annotations:
+          summary: "服务端滑动窗口限流拒绝激增"
+          description: "场景 {{ $labels.scene }} 近 1 分钟限流拒绝速率达 {{ $value | printf \"%.1f\" }}/s，请确认是否发生补拉风暴或异常刷量。"
+
+      - alert: ImSyncUnconfirmedRatioHigh
+        expr: |
+          (
+            sum(rate(im_sync_requests_total{outcome="unconfirmed"}[5m]))
+            /
+            clamp_min(sum(rate(im_sync_requests_total[5m])), 1)
+          ) > 0.01
+        for: 1m
+        labels:
+          severity: critical
+          component: im-sync
+        annotations:
+          summary: "补拉接口出现大量 confirmed=false（在途落库刷盘异常）"
+          description: "近 5 分钟未确认补拉比例达 {{ $value | humanizePercentage }}，请立即检查 Redis 暂存区与 MySQL 批量落库状态。"
+
+      - alert: ImKafkaDlqMessagesDetected
+        expr: increase(im_kafka_dlq_published_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: im-kafka
+        annotations:
+          summary: "Kafka 死信队列 (DLQ) 出现新增消息"
+          description: "死信主题 {{ $labels.topic }} 近 5 分钟新增 {{ $value }} 条失败消息，请排查消费异常或反序列化失败。"
+
+      - alert: ImKafkaDlqPublishFailed
+        expr: increase(im_kafka_dlq_publish_failure_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: im-kafka
+        annotations:
+          summary: "Kafka DLQ 写入失败（存在阻塞未提交的故障记录）"
+          description: "死信主题 {{ $labels.topic }} 近 5 分钟发生 {{ $value }} 次写入失败，消费者未提交偏移量，请检查 Kafka Broker 状态。"
+
+      - alert: ImServerOverloadActive
+        expr: im_server_overload_state >= 2
+        for: 30s
+        labels:
+          severity: critical
+          component: im-server
+        annotations:
+          summary: "网关节点进入 OVERLOAD/CRITICAL 过载保护状态"
+          description: "节点 {{ $labels.instance }} 过载状态码为 {{ $value }}，请检查 Netty 写队列与慢连接比例。"
+
+      - alert: ImGroupStoreFlushLagHigh
+        expr: im_group_store_oldest_age_ms > 5000 or im_group_store_flush_consecutive_failures >= 3
+        for: 30s
+        labels:
+          severity: critical
+          component: im-storage
+        annotations:
+          summary: "群消息 Redis 暂存刷库滞后或连续失败"
+          description: "群消息最老未落库年龄超 5s 或连续刷库失败 >=3 次，请立即检查 MySQL 与批量落库任务。"
+
+      - alert: ImDeliveryCompensationExhausted
+        expr: increase(im_delivery_compensation_total{outcome="exhausted"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: im-delivery
+        annotations:
+          summary: "群消息失败节点投递补偿重试耗尽"
+          description: "近 5 分钟有 {{ $value }} 个节点补偿任务耗尽重试，已转交客户端尾部核对与 /sync 补拉兜底。"

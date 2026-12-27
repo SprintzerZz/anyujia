@@ -9,6 +9,7 @@ import com.bx.imcommon.model.IMSendInfo;
 import com.bx.imcommon.mq.RedisMQTemplate;
 import com.bx.imserver.constant.ChannelAttrKey;
 import com.bx.imserver.netty.EncodedSendInfo;
+import com.bx.imserver.netty.push.ChannelFlushCoalescer;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.AttributeKey;
 import lombok.RequiredArgsConstructor;
@@ -38,11 +39,13 @@ public class HeartbeatProcessor extends AbstractMessageProcessor<IMHeartbeatInfo
     @Override
     public void process(ChannelHandlerContext ctx, IMHeartbeatInfo beatInfo) {
         if (preEncodedHeartbeat) {
-            // 复用预编码心跳应答，消除海量长连接下每秒上万次对象分配与 JSON 序列化
+            // 复用预编码心跳应答，消除海量长连接下每秒上万次对象分配与 JSON 序列化；心跳立即 Flush 并清理合并挂起计数
+            ChannelFlushCoalescer.clearPendingState(ctx.channel());
             ctx.channel().writeAndFlush(EncodedSendInfo.heartbeatPong());
         } else {
             IMSendInfo<Object> sendInfo = new IMSendInfo<>();
             sendInfo.setCmd(IMCmdType.HEART_BEAT.code());
+            ChannelFlushCoalescer.clearPendingState(ctx.channel());
             ctx.channel().writeAndFlush(sendInfo);
         }
         // 设置属性

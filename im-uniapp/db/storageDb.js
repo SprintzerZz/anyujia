@@ -15,6 +15,7 @@ class ImStorageDB extends DB {
 		this.conversationMap = new Map();
 		this.messageMap = new Map();
 		this.convMessageMap = new Map();
+		this.skipRangeMap = new Map();
 		this.recentEmojiList = [];
 		this.dbName = '';
 	}
@@ -24,6 +25,7 @@ class ImStorageDB extends DB {
 		this.conversationMap = new Map();
 		this.messageMap = new Map();
 		this.convMessageMap = new Map();
+		this.skipRangeMap = new Map();
 		this.recentEmojiList = [];
 		this.dbName = DB_NAME_PREFIX + userId;
 		this._loadFromStorage();
@@ -34,6 +36,7 @@ class ImStorageDB extends DB {
 		this.conversationMap = new Map();
 		this.messageMap = new Map();
 		this.convMessageMap = new Map();
+		this.skipRangeMap = new Map();
 		this.recentEmojiList = [];
 		this.userId = null;
 		this.dbName = '';
@@ -279,6 +282,18 @@ class ImStorageDB extends DB {
 			this.convMessageMap.set(convKey, convMessages);
 		}
 		return convMessages;
+	}
+
+	async loadConvSkipRanges(convKey) {
+		return (this.skipRangeMap.get(convKey) || []).map((r) => ({ ...r }));
+	}
+
+	async saveConvSkipRanges(convKey, skipRanges) {
+		this.skipRangeMap.set(convKey, (skipRanges || []).map((r) => ({ ...r })));
+	}
+
+	async pruneColdShards() {
+		return 0;
 	}
 
 	_convMessages(convKey) {

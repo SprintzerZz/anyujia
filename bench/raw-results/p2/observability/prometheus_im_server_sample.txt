@@ -1,0 +1,13 @@
+im_kafka_consume_batch_duration_seconds_count{topic="im.message.private.node"} 36
+im_kafka_consume_batch_duration_seconds_sum{topic="im.message.private.node"} 0.042129444
+im_kafka_consume_batch_duration_seconds_max{topic="im.message.private.node"} 0.010225915
+im_kafka_consume_errors_total{topic="im.message.group.node"} 32.0
+im_kafka_consume_records_total{topic="im.message.private.node"} 39.0
+im_kafka_consumer_concurrency{topic="im.message.group.node"} 4.0
+im_kafka_consumer_concurrency{topic="im.message.private.node"} 4.0
+im_kafka_consumer_concurrency{topic="im.message.system.node"} 4.0
+im_kafka_consumer_concurrency{topic="im.user.force_logout.node"} 4.0
+im_kafka_dlq_published_total{topic="im.message.group.node.dlq"} 32.0
+im_kafka_publish_total{outcome="ok",topic="im.user.event"} 40.0
+im_server_draining 0.0
+im_server_online_channels 0.0

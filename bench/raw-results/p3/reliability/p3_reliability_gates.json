@@ -1,0 +1,101 @@
+{
+  "all_passed": true,
+  "gates": {
+    "promtool": {
+      "output": "Checking /etc/prometheus/alert_rules.yml\n  SUCCESS: 10 rules found",
+      "passed": true
+    },
+    "R1_mixed_batch_isolation": {
+      "expected_valid": [
+        "R1_VALID_A",
+        "R1_VALID_B",
+        "R1_VALID_D",
+        "R1_VALID_E",
+        "R1_VALID_F",
+        "R1_VALID_G"
+      ],
+      "received_valid": [
+        "R1_VALID_A",
+        "R1_VALID_B",
+        "R1_VALID_D",
+        "R1_VALID_E",
+        "R1_VALID_F",
+        "R1_VALID_G"
+      ],
+      "missing_valid": [],
+      "dlq_attempt_delta": 3.0,
+      "dlq_success_delta": 3.0,
+      "dlq_failure_delta": 0.0,
+      "passed": true
+    },
+    "R2_dlq_32_alignment": {
+      "injected": 32,
+      "dlq_observed_total": 32,
+      "aligned_matches": 32,
+      "partition_counts": {
+        "0": 8,
+        "1": 8,
+        "2": 8,
+        "3": 8
+      },
+      "attempt_delta": 32.0,
+      "success_delta": 32.0,
+      "failure_delta": 0.0,
+      "published_compat_delta": 32.0,
+      "dlq_unavailable_failure_delta": 6.0,
+      "dlq_unavailable_success_delta": 0.0,
+      "dlq_recovered_after_restore_delta": 1.0,
+      "passed": true
+    },
+    "R3_group_idempotency": {
+      "groupId": 101,
+      "sendId": 1,
+      "localId": "p3-race-1798276468524",
+      "race_total": 20,
+      "race_ok": 20,
+      "distinct_ids": [
+        1
+      ],
+      "distinct_seqs": [
+        1
+      ],
+      "upstreams_hit": [
+        "127.0.0.1:18898",
+        "127.0.0.1:18888"
+      ],
+      "retry_same_id": true,
+      "retry_same_seq": true,
+      "conflict_code": 500,
+      "conflict_message": "重复的localId且消息内容不一致",
+      "db_rows_for_local_id": 1,
+      "passed": true
+    },
+    "R4_closed_channel_log_storm": {
+      "client_stats": {
+        "connected": 350,
+        "sent": 80
+      },
+      "log_growth_bytes": 121580,
+      "log_growth_kb": 118.73,
+      "secret_body_leaks_in_log": 0,
+      "closed_channel_metric_delta": 49.0,
+      "channel_inactive_metric_delta": 159.0,
+      "summary_log_samples": [
+        "/opt/boxim/logs/server2.log:17:14:40.847 WARN  [im-push-failure-log-summary] c.b.i.n.p.PushFailureLogAggregator - 群消息推送异常10s汇总: closed_channel=49, channel_inactive=159, queue_rejected=0, unknown_error=0"
+      ],
+      "passed": true
+    },
+    "R5_partial_node_compensation": {
+      "sent_count": 5,
+      "during_fault_server1_recv": 5,
+      "during_fault_server2_recv": 0,
+      "after_recovery_server1_recv": 5,
+      "after_recovery_server2_recv": 5,
+      "exact_same_id_and_seqno_across_nodes": true,
+      "compensation_enqueued_delta": 5.0,
+      "compensation_recovered_delta": 5.0,
+      "compensation_exhausted_delta": 0.0,
+      "passed": true
+    }
+  }
+}

@@ -1,5 +1,14 @@
 import DB, { RECENT_EMOJI_MAX } from "./db.js";
 import * as sqliteDriver from './sqliteDriver.js';
+import {
+	buildShardKey,
+	computeShardIdsForRange,
+	extractRangeFromShards,
+	extractRecentFromShards,
+	groupMessagesByShard,
+	mergeMessagesIntoShard,
+	selectShardsToEvict
+} from './shardedMessageCache.js';
 
 const DB_NAME_PREFIX = 'im-app-';
 
@@ -57,10 +66,32 @@ class ImSqliteDB extends DB {
 				"usedAt" INTEGER NOT NULL
 			)
 		`);
+		await this._executeSql(`
+			CREATE TABLE IF NOT EXISTS message_shards (
+				"shardKey" TEXT PRIMARY KEY,
+				"convKey" TEXT NOT NULL,
+				"shardId" INTEGER NOT NULL,
+				"minSeqNo" INTEGER NOT NULL,
+				"maxSeqNo" INTEGER NOT NULL,
+				"messageCount" INTEGER NOT NULL,
+				"data" TEXT NOT NULL,
+				"updatedAt" INTEGER NOT NULL,
+				"lastAccessAt" INTEGER NOT NULL
+			)
+		`);
+		await this._executeSql(`
+			CREATE TABLE IF NOT EXISTS conv_shard_meta (
+				"convKey" TEXT PRIMARY KEY,
+				"data" TEXT NOT NULL,
+				"updatedAt" INTEGER NOT NULL
+			)
+		`);
 		await this._executeSql('CREATE INDEX IF NOT EXISTS idx_messages_id ON messages(id)');
 		await this._executeSql('CREATE INDEX IF NOT EXISTS idx_messages_conv_key ON messages(convKey)');
 		await this._executeSql(
 			'CREATE INDEX IF NOT EXISTS idx_messages_conv_seq_time ON messages(convKey, seqNo, sendTime)');
+		await this._executeSql('CREATE INDEX IF NOT EXISTS idx_shards_conv_shard ON message_shards(convKey, shardId)');
+		await this._executeSql('CREATE INDEX IF NOT EXISTS idx_shards_lru ON message_shards(lastAccessAt)');
 	}
 
 	async close() {
@@ -80,6 +111,8 @@ class ImSqliteDB extends DB {
 		try {
 			await this._executeSql(`DELETE FROM conversations WHERE "key" = ${this._text(convKey)}`);
 			await this._executeSql(`DELETE FROM messages WHERE "convKey" = ${this._text(convKey)}`);
+			await this._executeSql(`DELETE FROM message_shards WHERE "convKey" = ${this._text(convKey)}`);
+			await this._executeSql(`DELETE FROM conv_shard_meta WHERE "convKey" = ${this._text(convKey)}`);
 			await this._commit();
 		} catch (e) {
 			await this._rollback();
@@ -126,21 +159,87 @@ class ImSqliteDB extends DB {
 						VALUES ${msgValues}
 					`);
 				}
+				await this._upsertShards(messages);
 			}
 			await this._commit();
+			if (messages.length >= 20) {
+				this.pruneColdShards().catch(() => {});
+			}
 		} catch (e) {
 			await this._rollback();
 			throw e;
 		}
 	}
 
+	async _upsertShards(messages) {
+		const groups = groupMessagesByShard(messages);
+		if (!groups.size) return;
+		const keys = Array.from(groups.keys());
+		const inClause = keys.map((k) => this._text(k)).join(',');
+		const existingRows = await this._selectSql(
+			`SELECT shardKey, convKey, shardId, minSeqNo, maxSeqNo, messageCount, data, updatedAt, lastAccessAt FROM message_shards WHERE "shardKey" IN (${inClause})`
+		);
+		const existingMap = new Map();
+		for (const row of existingRows) {
+			existingMap.set(row.shardKey, {
+				shardKey: row.shardKey,
+				convKey: row.convKey,
+				shardId: Number(row.shardId),
+				minSeqNo: Number(row.minSeqNo),
+				maxSeqNo: Number(row.maxSeqNo),
+				messageCount: Number(row.messageCount),
+				messages: JSON.parse(row.data),
+				updatedAt: Number(row.updatedAt),
+				lastAccessAt: Number(row.lastAccessAt)
+			});
+		}
+		const now = Date.now();
+		const values = [];
+		for (const key of keys) {
+			const bucket = groups.get(key);
+			const next = mergeMessagesIntoShard(bucket.convKey, bucket.shardId, existingMap.get(key), bucket.messages, now);
+			values.push(
+				`(${this._text(next.shardKey)}, ${this._text(next.convKey)}, ${this._number(next.shardId)}, ` +
+				`${this._number(next.minSeqNo)}, ${this._number(next.maxSeqNo)}, ${this._number(next.messageCount)}, ` +
+				`${this._text(JSON.stringify(next.messages))}, ${this._number(next.updatedAt)}, ${this._number(next.lastAccessAt)})`
+			);
+		}
+		if (values.length) {
+			await this._executeSql(`
+				INSERT OR REPLACE INTO message_shards("shardKey", "convKey", "shardId", "minSeqNo", "maxSeqNo", "messageCount", "data", "updatedAt", "lastAccessAt")
+				VALUES ${values.join(',')}
+			`);
+		}
+	}
+
 	/**
-	 * 加载某个会话的历史消息（与 indexedDb 复合索引 [convKey+seqNo+sendTime] 语义一致）
-	 * @param {string} convKey   会话key
-	 * @param {number} minSeqNo    最小消息序号（含）
-	 * @param {number} maxSeqNo    最大消息序号（含）
+	 * 加载某个会话的历史消息（优先命中 SQLite 本地消息分片，未命中时回退 messages 表）
 	 */
 	async findPageMessage(convKey, minSeqNo, maxSeqNo) {
+		const shardIds = computeShardIdsForRange(minSeqNo, maxSeqNo);
+		if (shardIds.length > 0 && shardIds.length <= 20) {
+			const keys = shardIds.map((id) => buildShardKey(convKey, id));
+			const inClause = keys.map((k) => this._text(k)).join(',');
+			const shardRows = await this._selectSql(
+				`SELECT shardKey, convKey, shardId, data FROM message_shards WHERE "shardKey" IN (${inClause})`
+			);
+			if (shardRows.length > 0) {
+				const shards = shardRows.map((r) => ({
+					shardKey: r.shardKey,
+					convKey: r.convKey,
+					shardId: Number(r.shardId),
+					messages: JSON.parse(r.data)
+				}));
+				const now = Date.now();
+				this._executeSql(
+					`UPDATE message_shards SET "lastAccessAt" = ${this._number(now)} WHERE "shardKey" IN (${inClause})`
+				).catch(() => {});
+				const fromShards = extractRangeFromShards(shards, minSeqNo, maxSeqNo);
+				if (shardRows.length === shardIds.length && fromShards.length > 0) {
+					return fromShards;
+				}
+			}
+		}
 		const rows = await this._selectSql(`
 			SELECT data FROM messages
 			WHERE "convKey" = ${this._text(convKey)}
@@ -157,6 +256,8 @@ class ImSqliteDB extends DB {
 
 	async deleteMessageByConvKey(convKey) {
 		await this._executeSql(`DELETE FROM messages WHERE "convKey" = ${this._text(convKey)}`);
+		await this._executeSql(`DELETE FROM message_shards WHERE "convKey" = ${this._text(convKey)}`);
+		await this._executeSql(`DELETE FROM conv_shard_meta WHERE "convKey" = ${this._text(convKey)}`);
 	}
 
 	async saveMessage(message) {
@@ -171,6 +272,7 @@ class ImSqliteDB extends DB {
 				${this._text(JSON.stringify(message))}
 			)
 		`);
+		await this._upsertShards([message]);
 	}
 
 	async findMessageById(convKey, messageId) {
@@ -195,6 +297,25 @@ class ImSqliteDB extends DB {
 	}
 
 	async findRecentMessagesByConvKey(convKey, limit) {
+		const shardLimit = Math.max(2, Math.ceil(limit / 100) + 1);
+		const shardRows = await this._selectSql(`
+			SELECT shardKey, convKey, shardId, data FROM message_shards
+			WHERE "convKey" = ${this._text(convKey)}
+			ORDER BY "shardId" DESC
+			LIMIT ${this._number(shardLimit)}
+		`);
+		if (shardRows.length > 0) {
+			const shards = shardRows.map((r) => ({
+				shardKey: r.shardKey,
+				convKey: r.convKey,
+				shardId: Number(r.shardId),
+				messages: JSON.parse(r.data)
+			}));
+			const fromShards = extractRecentFromShards(shards, limit);
+			if (fromShards.length >= limit || shardRows.length < 2) {
+				return fromShards;
+			}
+		}
 		const rows = await this._selectSql(`
 			SELECT data FROM messages
 			WHERE "convKey" = ${this._text(convKey)}
@@ -202,6 +323,41 @@ class ImSqliteDB extends DB {
 			LIMIT ${this._number(limit)}
 		`);
 		return rows.map((row) => JSON.parse(row.data)).reverse();
+	}
+
+	async loadConvSkipRanges(convKey) {
+		const rows = await this._selectSql(
+			`SELECT data FROM conv_shard_meta WHERE "convKey" = ${this._text(convKey)} LIMIT 1`
+		);
+		if (!rows.length) return [];
+		const parsed = JSON.parse(rows[0].data);
+		return Array.isArray(parsed.skipRanges) ? parsed.skipRanges : [];
+	}
+
+	async saveConvSkipRanges(convKey, skipRanges) {
+		const now = Date.now();
+		const payload = JSON.stringify({ skipRanges: skipRanges || [] });
+		await this._executeSql(`
+			INSERT OR REPLACE INTO conv_shard_meta("convKey", "data", "updatedAt")
+			VALUES(${this._text(convKey)}, ${this._text(payload)}, ${this._number(now)})
+		`);
+	}
+
+	async pruneColdShards(opts) {
+		const rows = await this._selectSql(
+			'SELECT shardKey, convKey, shardId, lastAccessAt FROM message_shards'
+		);
+		const metaList = rows.map((r) => ({
+			shardKey: r.shardKey,
+			convKey: r.convKey,
+			shardId: Number(r.shardId),
+			lastAccessAt: Number(r.lastAccessAt)
+		}));
+		const evictKeys = selectShardsToEvict(metaList, opts);
+		if (!evictKeys.length) return 0;
+		const inClause = evictKeys.map((k) => this._text(k)).join(',');
+		await this._executeSql(`DELETE FROM message_shards WHERE "shardKey" IN (${inClause})`);
+		return evictKeys.length;
 	}
 
 	async findAllFriends() {

@@ -5,8 +5,10 @@ import cn.hutool.core.util.StrUtil;
 import com.bx.implatform.config.props.RateLimitProperties;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.exception.GlobalException;
-import lombok.RequiredArgsConstructor;
+import com.bx.implatform.metrics.MessageObservabilityMetrics;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -19,7 +21,6 @@ import java.util.List;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class RateLimiter {
 
     private static final DefaultRedisScript<Long> SLIDING_WINDOW = new DefaultRedisScript<>(
@@ -36,6 +37,26 @@ public class RateLimiter {
 
     private final StringRedisTemplate redis;
     private final RateLimitProperties properties;
+    private final MessageObservabilityMetrics observabilityMetrics;
+
+    public RateLimiter(StringRedisTemplate redis, RateLimitProperties properties) {
+        this(redis, properties, (MessageObservabilityMetrics) null);
+    }
+
+    @Autowired
+    public RateLimiter(StringRedisTemplate redis,
+                       RateLimitProperties properties,
+                       ObjectProvider<MessageObservabilityMetrics> metricsProvider) {
+        this(redis, properties, metricsProvider == null ? null : metricsProvider.getIfAvailable());
+    }
+
+    public RateLimiter(StringRedisTemplate redis,
+                       RateLimitProperties properties,
+                       MessageObservabilityMetrics observabilityMetrics) {
+        this.redis = redis;
+        this.properties = properties;
+        this.observabilityMetrics = observabilityMetrics;
+    }
 
     /**
      * @return true 表示放行
@@ -59,6 +80,9 @@ public class RateLimiter {
 
     public void check(String scene, Long userId, RateLimitProperties.Rule rule) {
         if (!tryAcquire(scene, userId, rule)) {
+            if (observabilityMetrics != null) {
+                observabilityMetrics.recordRateLimitRejected(scene);
+            }
             log.info("触发限流,scene:{},userId:{}", scene, userId);
             throw new GlobalException("操作过于频繁，请稍后再试");
         }

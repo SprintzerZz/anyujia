@@ -8,13 +8,16 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.entity.GroupMember;
 import com.bx.implatform.mapper.GroupMemberMapper;
+import com.bx.implatform.service.GroupMemberIntervalService;
 import com.bx.implatform.service.GroupMemberService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -28,18 +31,47 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
 
     private final RedisTemplate<String, Object> redisTemplate;
 
+    @Autowired(required = false)
+    private GroupMemberIntervalService groupMemberIntervalService;
+
+    @Transactional(rollbackFor = Exception.class)
     @CacheEvict(key = "#member.getGroupId()")
     @Override
     public boolean save(GroupMember member) {
-        return super.save(member);
+        if (member.getCreatedTime() == null) {
+            member.setCreatedTime(new Date());
+        }
+        boolean ok = super.save(member);
+        if (ok && groupMemberIntervalService != null && !Boolean.TRUE.equals(member.getQuit())) {
+            groupMemberIntervalService.recordJoin(member.getGroupId(), member.getUserId(), member.getCreatedTime());
+        }
+        return ok;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @CacheEvict(key = "#groupId")
     @Override
     public boolean saveOrUpdateBatch(Long groupId, List<GroupMember> members) {
         Long version = getNextVersion();
-        members.forEach(m -> m.setVersion(version));
-        return super.saveOrUpdateBatch(members);
+        Date now = new Date();
+        members.forEach(m -> {
+            m.setVersion(version);
+            if (m.getCreatedTime() == null) {
+                m.setCreatedTime(now);
+            }
+        });
+        boolean ok = super.saveOrUpdateBatch(members);
+        if (ok && groupMemberIntervalService != null && !CollectionUtils.isEmpty(members)) {
+            List<Long> activeUserIds = members.stream()
+                    .filter(m -> !Boolean.TRUE.equals(m.getQuit()) && m.getUserId() != null)
+                    .map(GroupMember::getUserId)
+                    .collect(Collectors.toList());
+            if (!activeUserIds.isEmpty()) {
+                Date joinTime = members.get(0).getCreatedTime() != null ? members.get(0).getCreatedTime() : now;
+                groupMemberIntervalService.recordJoinBatch(groupId, activeUserIds, joinTime);
+            }
+        }
+        return ok;
     }
 
     @Override
@@ -93,45 +125,60 @@ public class GroupMemberServiceImpl extends ServiceImpl<GroupMemberMapper, Group
         return members.stream().map(GroupMember::getUserId).collect(Collectors.toList());
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @CacheEvict(key = "#groupId")
     @Override
     public void removeByGroupId(Long groupId) {
         Long version = getNextVersion();
+        Date now = new Date();
         LambdaUpdateWrapper<GroupMember> wrapper = Wrappers.lambdaUpdate();
         wrapper.eq(GroupMember::getGroupId, groupId);
         wrapper.eq(GroupMember::getQuit, false);
         wrapper.set(GroupMember::getQuit, true);
-        wrapper.set(GroupMember::getQuitTime, new Date());
+        wrapper.set(GroupMember::getQuitTime, now);
         wrapper.set(GroupMember::getVersion, version);
         this.update(wrapper);
+        if (groupMemberIntervalService != null) {
+            groupMemberIntervalService.recordGroupDissolved(groupId, now);
+        }
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @CacheEvict(key = "#groupId")
     @Override
     public void removeByGroupAndUserId(Long groupId, Long userId) {
         Long version = getNextVersion();
+        Date now = new Date();
         LambdaUpdateWrapper<GroupMember> wrapper = Wrappers.lambdaUpdate();
         wrapper.eq(GroupMember::getGroupId, groupId);
         wrapper.eq(GroupMember::getUserId, userId);
         wrapper.eq(GroupMember::getQuit, false);
         wrapper.set(GroupMember::getQuit, true);
-        wrapper.set(GroupMember::getQuitTime, new Date());
+        wrapper.set(GroupMember::getQuitTime, now);
         wrapper.set(GroupMember::getVersion, version);
         this.update(wrapper);
+        if (groupMemberIntervalService != null) {
+            groupMemberIntervalService.recordQuit(groupId, userId, now);
+        }
     }
 
+    @Transactional(rollbackFor = Exception.class)
     @CacheEvict(key = "#groupId")
     @Override
     public void removeByGroupAndUserIds(Long groupId, List<Long> userIds) {
         Long version = getNextVersion();
+        Date now = new Date();
         LambdaUpdateWrapper<GroupMember> wrapper = Wrappers.lambdaUpdate();
         wrapper.eq(GroupMember::getGroupId, groupId);
         wrapper.eq(GroupMember::getQuit, false);
         wrapper.in(GroupMember::getUserId, userIds);
         wrapper.set(GroupMember::getQuit, true);
-        wrapper.set(GroupMember::getQuitTime, new Date());
+        wrapper.set(GroupMember::getQuitTime, now);
         wrapper.set(GroupMember::getVersion, version);
         this.update(wrapper);
+        if (groupMemberIntervalService != null) {
+            groupMemberIntervalService.recordQuitBatch(groupId, userIds, now);
+        }
     }
 
     @Override

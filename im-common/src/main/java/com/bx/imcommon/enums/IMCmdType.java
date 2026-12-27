@@ -36,7 +36,11 @@ public enum IMCmdType {
     /**
      * 客户端上行：私聊消息送达回执
      */
-    DELIVERY_ACK(7, "送达回执");
+    DELIVERY_ACK(7, "送达回执"),
+    /**
+     * 服务端下行：慢连接恢复可写后的尾部序号核对提示
+     */
+    SYNC_HINT(8, "同步核对提示");
 
 
     private final Integer code;

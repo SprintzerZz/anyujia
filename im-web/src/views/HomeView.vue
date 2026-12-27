@@ -586,6 +586,18 @@ const initRealtime = () => {
     } else if (cmd === 5) {
       // 处理系统消息
       handleSystemMessage(message);
+    } else if (cmd === 8) {
+      // P3-08 / P3-10 慢连接恢复后的尾序号核对提示：触发对应群会话强制核对与补拉
+      const tails = (data as { groupTails?: Record<string, number> } | null)?.groupTails;
+      if (tails && typeof tails === 'object') {
+        const targetIds = new Set(Object.keys(tails));
+        const convKeys = chatStore.conversations
+          .filter((c) => c.type === CONVERSATION_TYPE.GROUP && targetIds.has(String(c.targetId)))
+          .map((c) => c.key);
+        if (convKeys.length > 0) {
+          void chatStore.verifyConversationsTail(convKeys, true);
+        }
+      }
     }
   });
   wsApi.onClose((e) => {

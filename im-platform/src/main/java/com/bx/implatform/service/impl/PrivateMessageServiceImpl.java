@@ -31,6 +31,7 @@ import com.bx.implatform.enums.DeleteType;
 import com.bx.implatform.enums.MessageStatus;
 import com.bx.implatform.enums.MessageType;
 import com.bx.implatform.exception.GlobalException;
+import com.bx.implatform.metrics.MessageObservabilityMetrics;
 import com.bx.implatform.mapper.PrivateMessageMapper;
 import com.bx.implatform.service.FriendService;
 import com.bx.implatform.service.MessageDeletionService;
@@ -75,6 +76,9 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
     private final BlacklistService blacklistService;
     private final RateLimiter rateLimiter;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MessageObservabilityMetrics observabilityMetrics;
+
     @Override
     public PrivateMessageVO sendMessage(PrivateMessageDTO dto) {
         validMessage(dto);
@@ -110,6 +114,7 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         sendMessage.setSendToSelf(true);
         sendMessage.setData(vo);
         sendMessage.setSendResult(true);
+        sendMessage.setRouteKey("p:" + message.getConvKey());
         imClient.sendPrivateMessage(sendMessage);
         log.debug("发送私聊消息,发送id:{},接收id:{}", session.getUserId(), dto.getRecvId());
         return vo;
@@ -353,12 +358,16 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
 
     @Override
     public MessageSyncVO<PrivateMessageVO> syncMessages(PrivateMessageSyncDTO dto) {
+        long syncStartNanos = System.nanoTime();
         UserSession session = SessionContext.getSession();
         BenchRuntimeConfig.recordSyncArrival();
         try {
             rateLimiter.checkMessageSync(session.getUserId());
         } catch (GlobalException e) {
             BenchRuntimeConfig.recordSyncRateLimited();
+            if (observabilityMetrics != null) {
+                observabilityMetrics.recordSyncRequest("private", "rate_limited", System.nanoTime() - syncStartNanos);
+            }
             throw e;
         }
         if (BenchRuntimeConfig.FAULT_ENABLED) {
@@ -385,6 +394,9 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
                 if (firstVisible == null && (hadPending || batchStore.hasPending())) {
                     try {
                         BenchRuntimeConfig.recordSyncFlushPending();
+                        if (observabilityMetrics != null) {
+                            observabilityMetrics.recordSyncFlushPending("private");
+                        }
                         if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
                             throw new IllegalStateException("bench injected flushPending failure");
                         }
@@ -471,12 +483,18 @@ public class PrivateMessageServiceImpl extends ServiceImpl<PrivateMessageMapper,
         }
         MessageSyncVO<PrivateMessageVO> result = new MessageSyncVO<>();
         result.setMessages(toMessageVOs(visibleMessages, session.getUserId(), dto.getFriendId(), deletions));
-        result.setSkipRanges(SeqRangeUtil.merge(prefixSkips, skippableSeqNos));
+        List<SeqRangeVO> mergedSkips = SeqRangeUtil.merge(prefixSkips, skippableSeqNos);
+        result.setSkipRanges(mergedSkips);
         result.setSyncStartSeqNo(syncStartSeqNo);
         result.setServerMaxSeqNo(serverMaxSeqNo);
         result.setHasMore(hasMore);
         result.setNextSeqNo(hasMore ? queryEnd + 1 : queryEnd);
         result.setConfirmed(confirmed);
+        if (observabilityMetrics != null) {
+            observabilityMetrics.recordSyncSkipRanges("private", mergedSkips.size());
+            observabilityMetrics.recordSyncRequest("private", confirmed ? "accepted" : "unconfirmed",
+                    System.nanoTime() - syncStartNanos);
+        }
         return result;
     }
 

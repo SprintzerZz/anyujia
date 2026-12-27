@@ -28,6 +28,9 @@ public class MessageListenerMulticaster {
         }
         List<IMSendResult> results = new ArrayList<>();
         for (IMBatchSendResult batchResult : batchResults) {
+            if (batchResult == null || CollUtil.isEmpty(batchResult.getReceivers())) {
+                continue;
+            }
             List<IMUserInfo> receivers = batchResult.getReceivers();
             for (IMUserInfo receiver : receivers) {
                 IMSendResult result = new IMSendResult();

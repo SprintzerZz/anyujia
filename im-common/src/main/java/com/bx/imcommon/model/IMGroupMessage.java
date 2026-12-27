@@ -40,5 +40,10 @@ public class IMGroupMessage<T> {
      */
     private T data;
 
+    /**
+     * Kafka 分区路由键（如 g:{groupId}），保证同一群聊优先路由到固定分区
+     */
+    private String routeKey;
+
 
 }

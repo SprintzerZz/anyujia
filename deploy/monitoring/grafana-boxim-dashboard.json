@@ -1,0 +1,112 @@
+{
+  "uid": "boxim-observability-p2",
+  "title": "Box-IM 消息保序、补拉风暴与多分区并行监控大盘",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "tags": ["box-im", "im", "ordering", "kafka", "netty"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "客户端到达乱序率 (Out-Of-Order Rate)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (chat_type, platform) (rate(im_client_messages_out_of_order_total[1m])) / clamp_min(sum by (chat_type, platform) (rate(im_client_messages_received_total[1m])), 1)",
+          "legendFormat": "{{chat_type}}-{{platform}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "客户端重排等待耗时 P50 / P95 / P99 (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, chat_type) (rate(im_client_reorder_wait_seconds_bucket[1m])))",
+          "legendFormat": "P99 {{chat_type}}"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, chat_type) (rate(im_client_reorder_wait_seconds_bucket[1m])))",
+          "legendFormat": "P95 {{chat_type}}"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, chat_type) (rate(im_client_reorder_wait_seconds_bucket[1m])))",
+          "legendFormat": "P50 {{chat_type}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "补拉风暴次数与自动取消数 (/min)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum by (trigger) (increase(im_sync_storm_detected_total[1m]))",
+          "legendFormat": "服务端风暴({{trigger}})"
+        },
+        {
+          "expr": "sum(increase(im_client_gap_pull_storm_events_total[1m]))",
+          "legendFormat": "客户端风暴/退避事件"
+        },
+        {
+          "expr": "sum(increase(im_client_gap_pull_cancelled_total[1m]))",
+          "legendFormat": "随机抖动自动取消补拉"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "各场景限流拒绝速率 (req/s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum by (scene) (rate(im_rate_limit_rejected_total[1m]))",
+          "legendFormat": "{{scene}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "/sync 补拉吞吐与 P99 耗时",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum by (chat_type, outcome) (rate(im_sync_requests_total[1m]))",
+          "legendFormat": "QPS {{chat_type}}-{{outcome}}"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, chat_type) (rate(im_sync_request_duration_seconds_bucket[1m])))",
+          "legendFormat": "P99(s) {{chat_type}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Kafka 多分区消费吞吐、并发度与 DLQ & 在线连接",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum by (topic) (rate(im_kafka_consume_records_total[1m]))",
+          "legendFormat": "消费速率 {{topic}}"
+        },
+        {
+          "expr": "sum by (topic) (increase(im_kafka_dlq_published_total[5m]))",
+          "legendFormat": "DLQ {{topic}}"
+        },
+        {
+          "expr": "sum(im_server_online_channels)",
+          "legendFormat": "在线长连接总数"
+        }
+      ]
+    }
+  ]
+}

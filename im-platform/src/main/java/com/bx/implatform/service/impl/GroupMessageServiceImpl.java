@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bx.imclient.IMClient;
+import com.bx.imclient.sender.GroupDispatchReport;
 import com.bx.imcommon.contant.IMConstant;
 import com.bx.imcommon.model.IMGroupMessage;
 import com.bx.imcommon.model.IMUserInfo;
@@ -26,6 +27,7 @@ import com.bx.implatform.dto.GroupMessageHistoryDTO;
 import com.bx.implatform.dto.GroupMessageSyncDTO;
 import com.bx.implatform.dto.MessageDeleteDTO;
 import com.bx.implatform.entity.GroupMember;
+import com.bx.implatform.entity.GroupMemberInterval;
 import com.bx.implatform.entity.GroupMessage;
 import com.bx.implatform.entity.MessageDeletion;
 import com.bx.implatform.enums.ChatType;
@@ -34,14 +36,18 @@ import com.bx.implatform.enums.MessageStatus;
 import com.bx.implatform.enums.MessageType;
 import com.bx.implatform.exception.GlobalException;
 import com.bx.implatform.mapper.GroupMessageMapper;
+import com.bx.implatform.metrics.MessageObservabilityMetrics;
+import com.bx.implatform.service.GroupMemberIntervalService;
 import com.bx.implatform.service.GroupMemberService;
 import com.bx.implatform.service.GroupMessageService;
 import com.bx.implatform.service.MessageDeletionService;
 import com.bx.implatform.session.SessionContext;
 import com.bx.implatform.session.UserSession;
 import com.bx.implatform.util.BeanUtils;
+import com.bx.implatform.util.FanoutRateLimiter;
 import com.bx.implatform.util.SensitiveFilterUtil;
 import com.bx.implatform.util.SeqRangeUtil;
+import com.bx.implatform.util.TimeIntervalUtil;
 import com.bx.implatform.vo.GroupMessageVO;
 import com.bx.implatform.vo.MessageSyncVO;
 import com.bx.implatform.vo.SeqRangeVO;
@@ -50,11 +56,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.time.DateUtils;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -72,24 +83,101 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
     private final RateLimiter rateLimiter;
     private final ReadPositionStore readPositionStore;
     private final GroupMessageBatchStore batchStore;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GroupMemberIntervalService groupMemberIntervalService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MessageObservabilityMetrics observabilityMetrics;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FanoutRateLimiter fanoutRateLimiter;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GroupDeliveryCompensationService compensationService;
+
+    @Value("${im.message.idempotency.enabled:true}")
+    private boolean idempotencyEnabled = true;
+
+    @Value("${im.message.idempotency.ttl-seconds:86400}")
+    private long idempotencyTtlSeconds = 86400L;
+
+    @Value("${im.message.idempotency.db-fallback:false}")
+    private boolean idempotencyDbFallback = false;
+
+    private static final long ONLINE_ESTIMATE_TTL_MS = 5_000L;
+    private static final int MAX_CACHED_GROUP_ESTIMATES = 4096;
+    private final ConcurrentHashMap<Long, GroupOnlineEstimate> onlineEstimateCache = new ConcurrentHashMap<>();
+
+    private record GroupOnlineEstimate(int totalOnline, Map<Integer, Integer> perServer, long updatedAtMs) {
+    }
+
+    @jakarta.annotation.PostConstruct
+    void registerStoreMetrics() {
+        if (observabilityMetrics != null && batchStore != null) {
+            observabilityMetrics.registerStoreGauge(
+                    "im.group.store.pending.count",
+                    "Pending group messages in Redis staging awaiting MySQL batch flush",
+                    batchStore,
+                    GroupMessageBatchStore::getPendingCount);
+            observabilityMetrics.registerStoreGauge(
+                    "im.group.store.oldest.age.ms",
+                    "Age in milliseconds of the oldest staged group message",
+                    batchStore,
+                    GroupMessageBatchStore::getOldestPendingAgeMs);
+            observabilityMetrics.registerStoreGauge(
+                    "im.group.store.flush.consecutive.failures",
+                    "Consecutive batch flush failures for group message staging store",
+                    batchStore,
+                    GroupMessageBatchStore::getConsecutiveFlushFailures);
+        }
+    }
+
+    void setGroupMemberIntervalService(GroupMemberIntervalService groupMemberIntervalService) {
+        this.groupMemberIntervalService = groupMemberIntervalService;
+    }
+
+    void setObservabilityMetrics(MessageObservabilityMetrics observabilityMetrics) {
+        this.observabilityMetrics = observabilityMetrics;
+    }
+
+    void setFanoutRateLimiter(FanoutRateLimiter fanoutRateLimiter) {
+        this.fanoutRateLimiter = fanoutRateLimiter;
+    }
+
+    void setCompensationService(GroupDeliveryCompensationService compensationService) {
+        this.compensationService = compensationService;
+    }
+
+    void setIdempotencyConfig(boolean enabled, long ttlSeconds, boolean dbFallback) {
+        this.idempotencyEnabled = enabled;
+        this.idempotencyTtlSeconds = Math.max(60L, ttlSeconds);
+        this.idempotencyDbFallback = dbFallback;
+    }
     private static final ScheduledThreadPoolExecutor EXECUTOR = ThreadPoolExecutorFactory.getThreadPoolExecutor();
 
     @Override
     public GroupMessageVO sendMessage(GroupMessageDTO dto) {
+        long tTotalStart = System.nanoTime();
+        long tStage = tTotalStart;
         validMessage(dto);
         UserSession session = SessionContext.getSession();
-        rateLimiter.checkGroupMessage(session.getUserId());
         GroupMember member = groupMemberService.findByGroupAndUserId(dto.getGroupId(), session.getUserId());
-        // 是否在群聊里面
-        if (Objects.isNull(member) || member.getQuit()) {
+        // 是否在群聊里面（先校验身份和权限，再查重与申请限流预算）
+        if (Objects.isNull(member) || Boolean.TRUE.equals(member.getQuit())) {
             throw new GlobalException("您已不在群聊里面，无法发送消息");
         }
-        // 群聊成员列表
-        List<Long> userIds = groupMemberService.findUserIdsByGroupId(dto.getGroupId());
-        // 不用发给自己
-        userIds = userIds.stream().filter(id -> !session.getUserId().equals(id)).collect(Collectors.toList());
-        // 保存消息
+        // 构建标准化的消息内容，用于幂等正文指纹比对与持久化
         GroupMessage message = BeanUtils.copyProperties(dto, GroupMessage.class);
+        if (StrUtil.isBlank(message.getLocalId())) {
+            message.setLocalId(IdWorker.getIdStr());
+        }
+        if (Objects.isNull(message.getReceipt())) {
+            message.setReceipt(false);
+        }
+        if (Objects.isNull(message.getReceiptOk())) {
+            message.setReceiptOk(false);
+        }
         message.setSendId(session.getUserId());
         message.setSendTime(new Date());
         message.setSendNickName(member.getShowNickName());
@@ -99,18 +187,212 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (MessageType.TEXT.code().equals(dto.getType())) {
             message.setContent(sensitiveFilterUtil.filter(dto.getContent()));
         }
-        // 原子分配消息 id 与群内 seq_no 并写入批量暂存区
-        saveMessage(message);
+        recordSendStage("validate_auth", System.nanoTime() - tStage);
+
+        boolean useIdempotency = idempotencyEnabled && !BenchRuntimeConfig.GROUP_LEGACY_LOCK
+                && StrUtil.isNotBlank(dto.getLocalId());
+        String idempKey = useIdempotency
+                ? GroupMessageBatchStore.buildIdempotencyKey(dto.getGroupId(), session.getUserId(), message.getLocalId())
+                : null;
+        String contentHash = useIdempotency ? computePayloadHash(message) : null;
+
+        // 1. 先查幂等映射：重复请求不消耗新序号与限流额度；若首次 Kafka 发送未确认则沿用原身份补发
+        tStage = System.nanoTime();
+        if (useIdempotency) {
+            GroupMessageBatchStore.IdempotencyRecord existing = lookupExistingIdempotent(
+                    idempKey, dto.getGroupId(), session.getUserId(), message.getLocalId(), contentHash);
+            if (existing != null) {
+                recordSendStage("idempotency", System.nanoTime() - tStage);
+                GroupMessageVO hitVo = handleIdempotentHit(existing, idempKey, contentHash, message, session);
+                recordSendStage("total", System.nanoTime() - tTotalStart);
+                return hitVo;
+            }
+        }
+        recordSendStage("idempotency", System.nanoTime() - tStage);
+
+        // 2. 确认为新消息后再申请限流预算（用户级 + P3-09 扇出成本/网关负载/存储压力多维限流），严格在分配 seqNo 前执行
+        tStage = System.nanoTime();
+        rateLimiter.checkGroupMessage(session.getUserId());
+        List<Long> memberUserIds = null;
+        if (fanoutRateLimiter != null) {
+            memberUserIds = groupMemberService.findUserIdsByGroupId(dto.getGroupId());
+            int fallbackFanout = Math.max(1, memberUserIds.size() - 1);
+            GroupOnlineEstimate est = resolveOnlineEstimate(dto.getGroupId(), fallbackFanout);
+            int contentBytes = message.getContent() == null ? 0 : message.getContent().getBytes(StandardCharsets.UTF_8).length;
+            fanoutRateLimiter.checkGroupFanout(dto.getGroupId(), est.totalOnline(), contentBytes, est.perServer());
+        }
+        recordSendStage("rate_limit", System.nanoTime() - tStage);
+
+        // 3. 原子分配消息 id、群内 seq_no、写入暂存区并写入幂等映射
+        tStage = System.nanoTime();
+        if (useIdempotency) {
+            Long groupId = message.getGroupId();
+            String seqKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_SEQ, groupId);
+            String maxIdKey = StrUtil.join(":", RedisKey.IM_GROUP_MESSAGE_MAX_ID, groupId);
+            boolean created = batchStore.enqueueNewIdempotent(
+                    message, seqKey, maxIdKey,
+                    TimeUnit.DAYS.toSeconds(Constant.MAX_OFFLINE_MESSAGE_DAYS),
+                    idempKey, contentHash, idempotencyTtlSeconds,
+                    () -> initSeqNo(groupId, seqKey));
+            if (!created) {
+                // 并发重入命中 Lua 原子去重：读取已存在的权威身份，绝不分配第二个 seqNo
+                GroupMessageBatchStore.IdempotencyRecord concurrent = batchStore.findIdempotencyRecord(idempKey);
+                if (concurrent == null) {
+                    throw new GlobalException("消息正在提交中，请稍后重试");
+                }
+                recordSendStage("redis_enqueue", System.nanoTime() - tStage);
+                GroupMessageVO raceVo = handleIdempotentHit(concurrent, idempKey, contentHash, message, session);
+                recordSendStage("total", System.nanoTime() - tTotalStart);
+                return raceVo;
+            }
+        } else {
+            saveMessage(message);
+        }
+        recordSendStage("redis_enqueue", System.nanoTime() - tStage);
+
         BenchRuntimeConfig.maybeDelayBeforeKafka();
-        // 群发
+        tStage = System.nanoTime();
+        DispatchOutcome outcome = dispatchGroupMessage(message, session, memberUserIds, idempKey);
+        recordSendStage("kafka_publish", System.nanoTime() - tStage);
+        if (useIdempotency && !outcome.hasFailures()) {
+            batchStore.markIdempotentPublished(idempKey);
+        }
+        recordSendStage("total", System.nanoTime() - tTotalStart);
+        log.debug("发送群聊消息,发送id:{},群聊id:{}", session.getUserId(), dto.getGroupId());
+        return outcome.vo();
+    }
+
+    private record DispatchOutcome(GroupMessageVO vo, boolean hasFailures) {
+    }
+
+    private GroupOnlineEstimate resolveOnlineEstimate(Long groupId, int fallbackFanout) {
+        GroupOnlineEstimate cached = onlineEstimateCache.get(groupId);
+        if (cached != null && System.currentTimeMillis() - cached.updatedAtMs() < ONLINE_ESTIMATE_TTL_MS) {
+            return cached;
+        }
+        return new GroupOnlineEstimate(Math.max(1, fallbackFanout), Collections.emptyMap(), 0L);
+    }
+
+    private void updateOnlineEstimate(Long groupId, GroupDispatchReport report) {
+        if (groupId == null || report == null) {
+            return;
+        }
+        if (onlineEstimateCache.size() >= MAX_CACHED_GROUP_ESTIMATES && !onlineEstimateCache.containsKey(groupId)) {
+            onlineEstimateCache.clear();
+        }
+        int totalOnline = Math.max(1, report.getTotalOnlineTargets());
+        Map<Integer, Integer> copy = report.getOnlineCountByServer().isEmpty()
+                ? Collections.emptyMap()
+                : Map.copyOf(report.getOnlineCountByServer());
+        onlineEstimateCache.put(groupId, new GroupOnlineEstimate(totalOnline, copy, System.currentTimeMillis()));
+    }
+
+    private void recordSendStage(String stage, long nanos) {
+        if (observabilityMetrics != null) {
+            observabilityMetrics.recordGroupSendStage(stage, nanos);
+        }
+    }
+
+    private GroupMessageBatchStore.IdempotencyRecord lookupExistingIdempotent(
+            String idempKey, Long groupId, Long sendId, String localId, String contentHash) {
+        GroupMessageBatchStore.IdempotencyRecord cached = batchStore.findIdempotencyRecord(idempKey);
+        if (cached != null) {
+            return cached;
+        }
+        if (!idempotencyDbFallback) {
+            return null;
+        }
+        LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(GroupMessage::getGroupId, groupId)
+                .eq(GroupMessage::getSendId, sendId)
+                .eq(GroupMessage::getLocalId, localId)
+                .orderByDesc(GroupMessage::getId)
+                .last("limit 1");
+        GroupMessage persisted = this.getOne(wrapper);
+        if (persisted == null) {
+            return null;
+        }
+        String persistedHash = computePayloadHash(persisted);
+        long sendTimeMs = persisted.getSendTime() != null ? persisted.getSendTime().getTime() : System.currentTimeMillis();
+        GroupMessageBatchStore.IdempotencyRecord record = new GroupMessageBatchStore.IdempotencyRecord(
+                persisted.getId(), persisted.getSeqNo(), sendTimeMs, persistedHash, true);
+        batchStore.saveIdempotencyRecordIfAbsent(idempKey, record, idempotencyTtlSeconds);
+        return record;
+    }
+
+    private GroupMessageVO handleIdempotentHit(GroupMessageBatchStore.IdempotencyRecord existing,
+                                               String idempKey,
+                                               String requestHash,
+                                               GroupMessage candidate,
+                                               UserSession session) {
+        if (StrUtil.isNotBlank(existing.contentHash()) && !existing.contentHash().equals(requestHash)) {
+            throw new GlobalException("重复的localId且消息内容不一致");
+        }
+        candidate.setId(existing.id());
+        candidate.setSeqNo(existing.seqNo());
+        candidate.setSendTime(new Date(existing.sendTimeMs()));
+        if (existing.published()) {
+            log.debug("命中群聊消息幂等缓存(已发布), sendId:{}, groupId:{}, localId:{}, id:{}, seqNo:{}",
+                    session.getUserId(), candidate.getGroupId(), candidate.getLocalId(), existing.id(), existing.seqNo());
+            return convert(candidate);
+        }
+        // 首次分配成功但 Kafka 发送未确认：沿用原 id/seqNo 补发，不新分配序号
+        log.info("命中群聊消息幂等缓存(补发投递), sendId:{}, groupId:{}, localId:{}, id:{}, seqNo:{}",
+                session.getUserId(), candidate.getGroupId(), candidate.getLocalId(), existing.id(), existing.seqNo());
+        DispatchOutcome outcome = dispatchGroupMessage(candidate, session, null, idempKey);
+        if (!outcome.hasFailures()) {
+            batchStore.markIdempotentPublished(idempKey);
+        }
+        return outcome.vo();
+    }
+
+    private DispatchOutcome dispatchGroupMessage(GroupMessage message, UserSession session,
+                                                 List<Long> prefetchedMembers, String idempKey) {
+        List<Long> userIds = prefetchedMembers != null
+                ? prefetchedMembers
+                : groupMemberService.findUserIdsByGroupId(message.getGroupId());
+        userIds = userIds.stream().filter(id -> !session.getUserId().equals(id)).collect(Collectors.toList());
         GroupMessageVO vo = convert(message);
         IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
-        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
+        IMUserInfo senderInfo = new IMUserInfo(session.getUserId(), session.getTerminal());
+        sendMessage.setSender(senderInfo);
         sendMessage.setRecvIds(userIds);
         sendMessage.setData(vo);
+        String routeKey = "g:" + message.getGroupId();
+        sendMessage.setRouteKey(routeKey);
+
+        if (compensationService != null) {
+            GroupDispatchReport report = imClient.sendGroupMessageWithReport(sendMessage);
+            if (report != null) {
+                updateOnlineEstimate(message.getGroupId(), report);
+                if (report.hasFailures()) {
+                    compensationService.enqueueFailedServers(
+                            vo, senderInfo, routeKey, sendMessage.getSendResult(), idempKey, report);
+                    return new DispatchOutcome(vo, true);
+                }
+                return new DispatchOutcome(vo, false);
+            }
+        }
         imClient.sendGroupMessage(sendMessage);
-        log.debug("发送群聊消息,发送id:{},群聊id:{}", session.getUserId(), dto.getGroupId());
-        return vo;
+        return new DispatchOutcome(vo, false);
+    }
+
+    static String computePayloadHash(GroupMessage message) {
+        String raw = Objects.toString(message.getType(), "")
+                + "\0" + Objects.toString(message.getContent(), "")
+                + "\0" + Objects.toString(message.getAtUserIds(), "")
+                + "\0" + Boolean.TRUE.equals(message.getReceipt());
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(32);
+            for (int i = 0; i < 16; i++) {
+                sb.append(String.format("%02x", digest[i]));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     @Override
@@ -226,6 +508,10 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
         // 转成map方便提取
         Map<Long, GroupMember> groupMemberMap = CollStreamUtil.toIdentityMap(members, GroupMember::getGroupId);
+        // 批量加载用户各群的多次进退群区间（避免逐群 N+1 查询）
+        Map<Long, List<GroupMemberInterval>> rawIntervalsByGroup = groupMemberIntervalService == null
+                ? Collections.emptyMap()
+                : groupMemberIntervalService.findByUserIdAndGroupIds(session.getUserId(), groupMemberMap.keySet());
         // 通过群聊对消息进行分组
         Map<Long, List<GroupMessage>> messageGroupMap =
                 messages.stream().collect(Collectors.groupingBy(GroupMessage::getGroupId));
@@ -233,13 +519,15 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         for (Map.Entry<Long, List<GroupMessage>> entry : messageGroupMap.entrySet()) {
             Long groupId = entry.getKey();
             List<GroupMessage> groupMessages = entry.getValue();
+            GroupMember member = groupMemberMap.get(groupId);
+            List<TimeIntervalUtil.TimeInterval> visibleIntervals =
+                    resolveVisibleIntervals(member, rawIntervalsByGroup.get(groupId), minDate);
             // 填充消息状态（缓存缺失时自动回源 im_group_read_position）
             long readedMaxId = readPositionStore.getGroupReadedMaxId(groupId, session.getUserId());
             Map<Long, Long> maxIdMap = null;
             for (GroupMessage m : groupMessages) {
-                // 排除加群之前的消息
-                GroupMember member = groupMemberMap.get(m.getGroupId());
-                if (DateUtil.compare(member.getCreatedTime(), m.getSendTime()) > 0) {
+                // 按多次进退群合并后的可见时间区间过滤（排除未在群期间发送的消息）
+                if (!TimeIntervalUtil.contains(visibleIntervals, m.getSendTime())) {
                     continue;
                 }
                 // 组装vo
@@ -401,14 +689,14 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         } else if (!Objects.isNull(dto.getMaxSeqNo()) && !Objects.isNull(dto.getMinSeqNo())) {
             wrapper.between(GroupMessage::getSeqNo, dto.getMinSeqNo(), dto.getMaxSeqNo());
         }
-        // 退群后的消息不再拉取
-        if (member.getQuit()) {
-            wrapper.le(GroupMessage::getSendTime, member.getQuitTime());
+        // 多次进退群多段不连续可见时间区间裁剪（同时叠加60天保留期下界）
+        Date retentionMinDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
+        List<TimeIntervalUtil.TimeInterval> visibleIntervals =
+                resolveVisibleIntervals(dto.getGroupId(), session.getUserId(), member, retentionMinDate);
+        if (visibleIntervals.isEmpty()) {
+            return new ArrayList<>();
         }
-        // 进群前和60天前的消息都不再拉取
-        Date minDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
-        minDate = minDate.after(member.getCreatedTime()) ? minDate : member.getCreatedTime();
-        wrapper.ge(GroupMessage::getSendTime, minDate);
+        applyVisibleIntervalsPredicate(wrapper, visibleIntervals);
         wrapper.orderByAsc(GroupMessage::getSeqNo);
         wrapper.last("limit 100");
         List<GroupMessage> messages = this.list(wrapper);
@@ -417,20 +705,30 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         }
         List<MessageDeletion> deletions =
                 messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.GROUP.getCode(), dto.getGroupId());
-        // 整个会话删掉的消息就不再推送了
-        messages = messages.stream().filter(m -> !isDeleteChat(m, deletions)).collect(Collectors.toList());
+        // 整个会话删掉的消息与非在群区间的消息均不再推送
+        messages = messages.stream()
+                .filter(m -> TimeIntervalUtil.contains(visibleIntervals, m.getSendTime()))
+                .filter(m -> !isDeleteChat(m, deletions))
+                .collect(Collectors.toList());
         return toMessageVOs(messages, dto.getGroupId(), session.getUserId(), deletions);
     }
 
     @Override
     public MessageSyncVO<GroupMessageVO> syncMessages(GroupMessageSyncDTO dto) {
+        long syncStartNanos = System.nanoTime();
         UserSession session = SessionContext.getSession();
         BenchRuntimeConfig.recordSyncArrival();
+        if (observabilityMetrics != null) {
+            observabilityMetrics.observeGroupSyncArrival(dto.getGroupId(), System.currentTimeMillis());
+        }
         try {
             rateLimiter.checkMessageSync(session.getUserId());
             rateLimiter.checkGroupSync(dto.getGroupId());
         } catch (GlobalException e) {
             BenchRuntimeConfig.recordSyncRateLimited();
+            if (observabilityMetrics != null) {
+                observabilityMetrics.recordSyncRequest("group", "rate_limited", System.nanoTime() - syncStartNanos);
+            }
             throw e;
         }
         if (BenchRuntimeConfig.FAULT_ENABLED) {
@@ -441,15 +739,17 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (Objects.isNull(member)) {
             throw new GlobalException("您已不在群聊里面");
         }
+        Date retentionMinDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
+        List<TimeIntervalUtil.TimeInterval> visibleIntervals =
+                resolveVisibleIntervals(dto.getGroupId(), session.getUserId(), member, retentionMinDate);
         boolean quit = Boolean.TRUE.equals(member.getQuit());
-        Date maxDate = quit ? member.getQuitTime() : null;
+        Date maxDate = TimeIntervalUtil.latestQuit(visibleIntervals);
+        if (maxDate == null && quit) {
+            maxDate = member.getQuitTime();
+        }
         long serverMaxSeqNo = (quit && maxDate != null)
                 ? findMaxSeqNoBefore(dto.getGroupId(), maxDate)
                 : findMaxSeqNo(dto.getGroupId());
-        Date retentionMinDate = DateUtils.addDays(new Date(), Math.toIntExact(-Constant.MAX_OFFLINE_MESSAGE_DAYS));
-        Date minDate = (member.getCreatedTime() != null && member.getCreatedTime().after(retentionMinDate))
-                ? member.getCreatedTime()
-                : retentionMinDate;
         List<MessageDeletion> deletions =
                 messageDeletionService.findByChatIdAndType(session.getUserId(), ChatType.GROUP.getCode(),
                         dto.getGroupId());
@@ -461,18 +761,23 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (needBaseline) {
             if (serverMaxSeqNo <= 0) {
                 syncStartSeqNo = 1L;
+            } else if (visibleIntervals.isEmpty()) {
+                syncStartSeqNo = serverMaxSeqNo + 1;
             } else {
                 boolean hadPending = batchStore.hasPending();
-                GroupMessage firstVisible = findFirstVisibleMessage(dto.getGroupId(), minDate, maxDate, maxDeleteChatMsgId);
+                GroupMessage firstVisible = findFirstVisibleMessage(dto.getGroupId(), visibleIntervals, maxDeleteChatMsgId);
                 if (firstVisible == null && (hadPending || batchStore.hasPending())) {
                     try {
                         BenchRuntimeConfig.recordSyncFlushPending();
+                        if (observabilityMetrics != null) {
+                            observabilityMetrics.recordSyncFlushPending("group");
+                        }
                         if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
                             throw new IllegalStateException("bench injected flushPending failure");
                         }
                         batchStore.flushPending();
                         flushedOnce = true;
-                        firstVisible = findFirstVisibleMessage(dto.getGroupId(), minDate, maxDate, maxDeleteChatMsgId);
+                        firstVisible = findFirstVisibleMessage(dto.getGroupId(), visibleIntervals, maxDeleteChatMsgId);
                     } catch (Exception e) {
                         log.warn("群聊基线同步刷盘失败，暂不确认跳过区间,groupId:{}", dto.getGroupId(), e);
                         confirmed = false;
@@ -504,12 +809,18 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (serverMaxSeqNo <= 0 || queryStart > requestedEnd) {
             MessageSyncVO<GroupMessageVO> empty = new MessageSyncVO<>();
             empty.setMessages(new ArrayList<>());
-            empty.setSkipRanges(SeqRangeUtil.merge(prefixSkips, null));
+            List<SeqRangeVO> mergedPrefix = SeqRangeUtil.merge(prefixSkips, null);
+            empty.setSkipRanges(mergedPrefix);
             empty.setSyncStartSeqNo(syncStartSeqNo);
             empty.setServerMaxSeqNo(serverMaxSeqNo);
             empty.setHasMore(false);
             empty.setNextSeqNo(Math.max(queryStart, requestedEnd));
             empty.setConfirmed(confirmed);
+            if (observabilityMetrics != null) {
+                observabilityMetrics.recordSyncSkipRanges("group", mergedPrefix.size());
+                observabilityMetrics.recordSyncRequest("group", confirmed ? "accepted" : "unconfirmed",
+                        System.nanoTime() - syncStartNanos);
+            }
             return empty;
         }
         long queryEnd = Math.min(requestedEnd, queryStart + limit - 1);
@@ -521,6 +832,9 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (bySeq.size() < expectedCount && (hadPendingBeforeQuery || batchStore.hasPending())) {
             try {
                 BenchRuntimeConfig.recordSyncFlushPending();
+                if (observabilityMetrics != null) {
+                    observabilityMetrics.recordSyncFlushPending("group");
+                }
                 if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.failSyncFlush) {
                     throw new IllegalStateException("bench injected flushPending failure");
                 }
@@ -544,9 +858,10 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
                 }
                 continue;
             }
-            boolean beforeVisibleWindow = m.getSendTime() != null && m.getSendTime().before(minDate);
-            boolean afterQuit = maxDate != null && m.getSendTime() != null && m.getSendTime().after(maxDate);
-            if (beforeVisibleWindow || afterQuit || isDeleteChat(m, deletions)) {
+            // 多段进退群可见区间校验：退群空窗期或早于保留期的消息自动记入 skipRanges
+            boolean invisibleByInterval = m.getSendTime() != null
+                    && !TimeIntervalUtil.contains(visibleIntervals, m.getSendTime());
+            if (invisibleByInterval || isDeleteChat(m, deletions)) {
                 skippableSeqNos.add(seq);
             } else {
                 visibleMessages.add(m);
@@ -554,12 +869,18 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         }
         MessageSyncVO<GroupMessageVO> result = new MessageSyncVO<>();
         result.setMessages(toMessageVOs(visibleMessages, dto.getGroupId(), session.getUserId(), deletions));
-        result.setSkipRanges(SeqRangeUtil.merge(prefixSkips, skippableSeqNos));
+        List<SeqRangeVO> mergedSkips = SeqRangeUtil.merge(prefixSkips, skippableSeqNos);
+        result.setSkipRanges(mergedSkips);
         result.setSyncStartSeqNo(syncStartSeqNo);
         result.setServerMaxSeqNo(serverMaxSeqNo);
         result.setHasMore(hasMore);
         result.setNextSeqNo(hasMore ? queryEnd + 1 : queryEnd);
         result.setConfirmed(confirmed);
+        if (observabilityMetrics != null) {
+            observabilityMetrics.recordSyncSkipRanges("group", mergedSkips.size());
+            observabilityMetrics.recordSyncRequest("group", confirmed ? "accepted" : "unconfirmed",
+                    System.nanoTime() - syncStartNanos);
+        }
         return result;
     }
 
@@ -695,14 +1016,70 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         return bySeq;
     }
 
-    private GroupMessage findFirstVisibleMessage(Long groupId, Date minDate, Date maxDate, Long maxDeleteChatMsgId) {
+    private List<TimeIntervalUtil.TimeInterval> resolveVisibleIntervals(Long groupId, Long userId,
+                                                                        GroupMember member, Date retentionMinDate) {
+        List<GroupMemberInterval> raw = groupMemberIntervalService == null
+                ? Collections.emptyList()
+                : groupMemberIntervalService.findByGroupAndUserId(groupId, userId);
+        return resolveVisibleIntervals(member, raw, retentionMinDate);
+    }
+
+    private List<TimeIntervalUtil.TimeInterval> resolveVisibleIntervals(GroupMember member,
+                                                                        List<GroupMemberInterval> raw,
+                                                                        Date retentionMinDate) {
+        if (CollectionUtil.isNotEmpty(raw)) {
+            return TimeIntervalUtil.mergeAndClip(raw, retentionMinDate);
+        }
+        if (member == null) {
+            return Collections.emptyList();
+        }
+        GroupMemberInterval fallback = new GroupMemberInterval();
+        fallback.setGroupId(member.getGroupId());
+        fallback.setUserId(member.getUserId());
+        fallback.setJoinTime(member.getCreatedTime());
+        fallback.setQuitTime(Boolean.TRUE.equals(member.getQuit()) ? member.getQuitTime() : null);
+        return TimeIntervalUtil.mergeAndClip(List.of(fallback), retentionMinDate);
+    }
+
+    private void applyVisibleIntervalsPredicate(LambdaQueryWrapper<GroupMessage> wrapper,
+                                                List<TimeIntervalUtil.TimeInterval> intervals) {
+        if (intervals.size() == 1) {
+            TimeIntervalUtil.TimeInterval iv = intervals.get(0);
+            if (iv.start() != null) {
+                wrapper.ge(GroupMessage::getSendTime, iv.start());
+            }
+            if (iv.end() != null) {
+                wrapper.le(GroupMessage::getSendTime, iv.end());
+            }
+            return;
+        }
+        wrapper.and(outer -> {
+            for (int i = 0; i < intervals.size(); i++) {
+                TimeIntervalUtil.TimeInterval iv = intervals.get(i);
+                if (i > 0) {
+                    outer.or();
+                }
+                outer.nested(seg -> {
+                    if (iv.start() != null) {
+                        seg.ge(GroupMessage::getSendTime, iv.start());
+                    }
+                    if (iv.end() != null) {
+                        seg.le(GroupMessage::getSendTime, iv.end());
+                    }
+                });
+            }
+        });
+    }
+
+    private GroupMessage findFirstVisibleMessage(Long groupId, List<TimeIntervalUtil.TimeInterval> visibleIntervals,
+                                                 Long maxDeleteChatMsgId) {
+        if (CollectionUtil.isEmpty(visibleIntervals)) {
+            return null;
+        }
         LambdaQueryWrapper<GroupMessage> wrapper = Wrappers.lambdaQuery();
         wrapper.select(GroupMessage::getSeqNo);
         wrapper.eq(GroupMessage::getGroupId, groupId);
-        wrapper.ge(GroupMessage::getSendTime, minDate);
-        if (maxDate != null) {
-            wrapper.le(GroupMessage::getSendTime, maxDate);
-        }
+        applyVisibleIntervalsPredicate(wrapper, visibleIntervals);
         if (maxDeleteChatMsgId != null) {
             wrapper.gt(GroupMessage::getId, maxDeleteChatMsgId);
         }

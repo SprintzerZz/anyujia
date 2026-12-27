@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - "alert_rules.yml"
+
+scrape_configs:
+  - job_name: "boxim-im-platform"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets:
+          - "127.0.0.1:8889"
+        labels:
+          service: "im-platform"
+
+  - job_name: "boxim-im-server"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets:
+          - "127.0.0.1:8880"
+        labels:
+          service: "im-server"

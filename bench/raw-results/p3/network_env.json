@@ -1,0 +1,10 @@
+{
+  "server_a_role": "loadgen (8C/16G, Ubuntu 24.04)",
+  "server_b_role": "app+middleware (8C/16G, Ubuntu 24.04)",
+  "ping_summary": [
+    "10 packets transmitted, 10 received, 0% packet loss, time 1869ms",
+    "rtt min/avg/max/mdev = 0.051/0.087/0.227/0.051 ms"
+  ],
+  "iperf_fwd_gbps": 5.64,
+  "iperf_rev_gbps": 5.866
+}

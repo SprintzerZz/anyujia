@@ -12,4 +12,10 @@ public @interface MQListener {
 
     /** Redelivery attempts before a record goes to the DLQ; use 0 for non-idempotent consumers. */
     int retries() default 2;
+
+    /**
+     * Consumer concurrency for ConcurrentMessageListenerContainer.
+     * 0 means auto-resolve from im.kafka.*-consumer-concurrency, capped at the topic's partition count.
+     */
+    int concurrency() default 0;
 }

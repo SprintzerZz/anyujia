@@ -136,6 +136,49 @@ export class MessageReorderCoordinator {
 		this.activeGlobalPulls = 0;
 		this.globalWaitQueue = [];
 		this.disposed = false;
+		this.metricsBuckets = {
+			private: this._createEmptyMetricsBucket('private'),
+			group: this._createEmptyMetricsBucket('group')
+		};
+		this.lastMetricsFlushAt = this.options.now();
+	}
+
+	_createEmptyMetricsBucket(chatType) {
+		return {
+			platform: (this.adapters && this.adapters.metricsPlatform) || 'uniapp',
+			chatType,
+			receivedCount: 0,
+			outOfOrderCount: 0,
+			gapPullTriggered: 0,
+			gapPullCancelled: 0,
+			stormEvents: 0,
+			bufferOverflows: 0,
+			reorderWaitMsSamples: []
+		};
+	}
+
+	_metricsBucketFor(conv) {
+		const chatType = conv && this.adapters.isPrivateConv(conv) ? 'private' : 'group';
+		const bucket = this.metricsBuckets[chatType];
+		bucket.platform = (this.adapters && this.adapters.metricsPlatform) || 'uniapp';
+		return bucket;
+	}
+
+	_maybeFlushMetrics() {
+		if (!this.adapters.onReportMetrics || this.disposed) {
+			return;
+		}
+		const now = this.options.now();
+		const p = this.metricsBuckets.private;
+		const g = this.metricsBuckets.group;
+		const totalEvents = p.receivedCount + g.receivedCount + p.gapPullTriggered + g.gapPullTriggered + p.stormEvents + g.stormEvents;
+		const sampleCount = p.reorderWaitMsSamples.length + g.reorderWaitMsSamples.length;
+		if (totalEvents === 0) {
+			return;
+		}
+		if (now - this.lastMetricsFlushAt >= 30000 || sampleCount >= 100 || totalEvents >= 200) {
+			this.flushMetrics();
+		}
 	}
 
 	_getOrCreateState(convKey) {
@@ -214,11 +257,12 @@ export class MessageReorderCoordinator {
 		}, effectiveDelay);
 	}
 
-	_acquireGlobalSlot() {
+	_acquireGlobalSlot(conv) {
 		if (this.activeGlobalPulls < this.options.maxGlobalConcurrentPulls) {
 			this.activeGlobalPulls++;
 			return Promise.resolve();
 		}
+		this._metricsBucketFor(conv).stormEvents++;
 		return new Promise((resolve) => {
 			this.globalWaitQueue.push(() => {
 				this.activeGlobalPulls++;
@@ -294,6 +338,13 @@ export class MessageReorderCoordinator {
 				break;
 			}
 			state.buffer.delete(expected);
+			if (entry.bufferedAt != null) {
+				const waitMs = Math.max(0, this.options.now() - entry.bufferedAt);
+				const samples = this._metricsBucketFor(conv).reorderWaitMsSamples;
+				if (samples.length < 200) {
+					samples.push(waitMs);
+				}
+			}
 			conv.continuousSeqNo = expected;
 			conv.maxSeqNo = Math.max(Number(conv.maxSeqNo || 0), expected);
 			if (entry.message.id && Number(entry.message.id) > 0) {
@@ -321,10 +372,16 @@ export class MessageReorderCoordinator {
 		const hasRemainingGap =
 			state.buffer.size > 0 || Number(conv.maxSeqNo || 0) > Number(conv.continuousSeqNo || 0) || state.overflowed;
 		if (!hasRemainingGap) {
+			if (state.gapTimer != null) {
+				this._metricsBucketFor(conv).gapPullCancelled++;
+			}
 			this._clearGapTimer(state);
 			state.overflowed = false;
 			state.pendingTargetSeqNo = 0;
 		} else if (state.buffer.size === 0 && Number(conv.continuousSeqNo || 0) >= Number(conv.maxSeqNo || 0)) {
+			if (state.gapTimer != null) {
+				this._metricsBucketFor(conv).gapPullCancelled++;
+			}
 			state.overflowed = false;
 			this._clearGapTimer(state);
 		}
@@ -351,6 +408,10 @@ export class MessageReorderCoordinator {
 
 			const state = this._getOrCreateState(convKey);
 			const continuous = normalizeContinuousSeqNo(conv);
+			const bucket = this._metricsBucketFor(conv);
+			if (source === 'realtime') {
+				bucket.receivedCount++;
+			}
 
 			if (!alreadyApplied && message.localId) {
 				const matchedLocal = await this.adapters.onMatchLocalSending(convKey, message);
@@ -369,7 +430,14 @@ export class MessageReorderCoordinator {
 				return;
 			}
 
-			if (seqNo === continuous + 1) {
+			let effectiveExpected = continuous + 1;
+			while (true) {
+				const skip = findSkipRange(state.skipRanges, effectiveExpected);
+				if (!skip) break;
+				effectiveExpected = skip.end + 1;
+			}
+
+			if (seqNo === effectiveExpected) {
 				state.baselineSynced = true;
 				this._putIntoBuffer(conv, state, { message, alreadyApplied, source }, true);
 				await this._drainContinuous(convKey, conv, state);
@@ -377,16 +445,28 @@ export class MessageReorderCoordinator {
 				if (state.buffer.size > 0 || Number(conv.maxSeqNo || 0) > Number(conv.continuousSeqNo || 0)) {
 					this._scheduleGapPull(convKey);
 				}
+				this._maybeFlushMetrics();
 				return;
 			}
 
-			const overflowTriggered = this._putIntoBuffer(conv, state, { message, alreadyApplied, source });
+			if (source === 'realtime') {
+				bucket.outOfOrderCount++;
+			}
+			const overflowTriggered = this._putIntoBuffer(conv, state, {
+				message,
+				alreadyApplied,
+				source,
+				bufferedAt: source === 'realtime' ? this.options.now() : undefined
+			});
 			await this.adapters.onSaveConversation(conv);
 			if (overflowTriggered) {
+				bucket.bufferOverflows++;
+				bucket.stormEvents++;
 				this._scheduleGapPull(convKey, 0, Number(conv.maxSeqNo || 0));
 			} else {
 				this._scheduleGapPull(convKey, undefined, Number(conv.maxSeqNo || 0));
 			}
+			this._maybeFlushMetrics();
 		});
 	}
 
@@ -486,7 +566,7 @@ export class MessageReorderCoordinator {
 		}
 
 		state.inFlight = true;
-		await this._acquireGlobalSlot();
+		await this._acquireGlobalSlot(conv);
 		let nextDelayMs = null;
 		try {
 			let pages = 0;
@@ -509,6 +589,7 @@ export class MessageReorderCoordinator {
 
 				pages++;
 				state.lastPullTime = this.options.now();
+				this._metricsBucketFor(currentConv).gapPullTriggered++;
 				const res = await this.adapters.fetchSync(currentConv, {
 					fromSeqNo,
 					toSeqNo: targetEnd >= fromSeqNo ? targetEnd : undefined,
@@ -549,6 +630,9 @@ export class MessageReorderCoordinator {
 							res.skipRanges,
 							Number(latestConv.continuousSeqNo || 0) + 1
 						);
+						if (this.adapters.onSkipRangesUpdated) {
+							await this.adapters.onSkipRangesUpdated(convKey, res.skipRanges);
+						}
 					}
 
 					const returned = dedupeAndSortMessages((res && res.messages) || []);
@@ -594,6 +678,9 @@ export class MessageReorderCoordinator {
 
 			if (shouldRetryWithBackoff) {
 				state.retryCount++;
+				if (state.retryCount >= 2) {
+					this._metricsBucketFor(conv).stormEvents++;
+				}
 				if (state.retryCount <= this.options.maxRetryCount) {
 					nextDelayMs = this._computeBackoffMs(state.retryCount);
 				}
@@ -611,10 +698,14 @@ export class MessageReorderCoordinator {
 			}
 		} catch (e) {
 			state.retryCount++;
+			if (state.retryCount >= 2) {
+				this._metricsBucketFor(conv).stormEvents++;
+			}
 			if (state.retryCount <= this.options.maxRetryCount) {
 				nextDelayMs = this._computeBackoffMs(state.retryCount);
 			}
 		} finally {
+			this._maybeFlushMetrics();
 			state.inFlight = false;
 			this._releaseGlobalSlot();
 			const hadPendingPull = state.pendingPull;
@@ -749,6 +840,49 @@ export class MessageReorderCoordinator {
 		this.states.clear();
 		this.globalWaitQueue.length = 0;
 		this.activeGlobalPulls = 0;
+	}
+
+	hydrateSkipRanges(convKey, skipRanges) {
+		if (!skipRanges || !skipRanges.length) return;
+		const conv = this.adapters.getConversation(convKey);
+		const state = this._getOrCreateState(convKey);
+		const minSeq = conv ? Number(conv.continuousSeqNo || 0) + 1 : 1;
+		state.skipRanges = mergeSkipRanges(state.skipRanges, skipRanges, minSeq);
+	}
+
+	drainMetrics() {
+		const out = [];
+		for (const chatType of ['private', 'group']) {
+			const b = this.metricsBuckets[chatType];
+			if (
+				b.receivedCount > 0 ||
+				b.outOfOrderCount > 0 ||
+				b.gapPullTriggered > 0 ||
+				b.gapPullCancelled > 0 ||
+				b.stormEvents > 0 ||
+				b.bufferOverflows > 0 ||
+				b.reorderWaitMsSamples.length > 0
+			) {
+				out.push(Object.assign({}, b, { reorderWaitMsSamples: b.reorderWaitMsSamples.slice() }));
+				this.metricsBuckets[chatType] = this._createEmptyMetricsBucket(chatType);
+			}
+		}
+		this.lastMetricsFlushAt = this.options.now();
+		return out;
+	}
+
+	async flushMetrics() {
+		if (!this.adapters.onReportMetrics || this.disposed) {
+			return;
+		}
+		const batches = this.drainMetrics();
+		for (const batch of batches) {
+			try {
+				await this.adapters.onReportMetrics(batch);
+			} catch (e) {
+				// 遥测上报失败静默忽略，不影响主链路
+			}
+		}
 	}
 
 	getBufferSize(convKey) {

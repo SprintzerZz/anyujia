@@ -20,7 +20,7 @@ plt.rcParams["axes.grid"] = True
 plt.rcParams["grid.alpha"] = 0.25
 
 RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("bench/raw-results")
-OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("bench/charts")
+OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("docs/optimization/charts")
 OUT.mkdir(parents=True, exist_ok=True)
 
 

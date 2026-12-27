@@ -320,6 +320,7 @@ public class GroupServiceImpl extends ServiceImpl<GroupMapper, Group> implements
             groupMember.setHeadImage(f.getFriendHeadImage());
             groupMember.setCreatedTime(new Date());
             groupMember.setQuit(false);
+            groupMember.setQuitTime(null);
             return groupMember;
         }).collect(Collectors.toList());
         if (!groupMembers.isEmpty()) {
