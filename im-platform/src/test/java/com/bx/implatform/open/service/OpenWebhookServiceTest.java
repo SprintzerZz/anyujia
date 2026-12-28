@@ -8,7 +8,7 @@ import com.bx.implatform.open.entity.OpenOAuthToken;
 import com.bx.implatform.open.entity.OpenWebhookOutbox;
 import com.bx.implatform.open.mapper.OpenOAuthClientMapper;
 import com.bx.implatform.open.mapper.OpenOAuthTokenMapper;
-import com.bx.implatform.open.mapper.OpenWebhookOutboxMapper;
+import com.bx.implatform.mapper.OpenWebhookOutboxMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

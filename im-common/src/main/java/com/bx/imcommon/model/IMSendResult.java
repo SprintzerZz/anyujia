@@ -25,4 +25,9 @@ public class IMSendResult<T> {
      */
     private T data;
 
+    /**
+     * P1-09 实际写入该接收终端 Channel 的连接代次
+     */
+    private String connGen;
+
 }

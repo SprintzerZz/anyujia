@@ -1,0 +1,4 @@
+12:17:23.892984 conn=0 fail=0 closed=0 hb=0/0 | send=1394 (279/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:17:28.892795 conn=0 fail=0 closed=0 hb=0/0 | send=2865 (294/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:17:33.892820 conn=0 fail=0 closed=0 hb=0/0 | send=4362 (299/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:17:38.892853 conn=0 fail=0 closed=0 hb=0/0 | send=5818 (291/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0

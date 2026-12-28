@@ -1,0 +1,14 @@
+{
+  "name": "B05-read-80ms",
+  "rc": 1,
+  "delta": {
+    "dt": 2.705,
+    "redis_cmds_delta": 6225,
+    "mysql_delta": {
+      "Com_insert": 26,
+      "Com_select": 10,
+      "Com_update": 4
+    },
+    "prom_delta": {}
+  }
+}

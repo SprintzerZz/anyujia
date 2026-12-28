@@ -83,6 +83,10 @@ public class MQPublisher {
         return (routing.hashCode() & Integer.MAX_VALUE) % stripes;
     }
 
+    public long getSendTimeoutMs() {
+        return sendTimeoutMs;
+    }
+
     /** Waits for the broker acknowledgement and throws if the message could not be delivered. */
     public void send(String queue, Object payload) {
         send(queue, null, payload);
@@ -119,7 +123,10 @@ public class MQPublisher {
     private CompletableFuture<Void> submit(String queue, String key, Object payload) {
         CompletableFuture<Void> future = new CompletableFuture<>();
         // Serialize on the caller thread so later mutations of the payload cannot leak into the message.
+        long serStartNanos = System.nanoTime();
         byte[] body = JSON.toJSONBytes(payload);
+        long serElapsedNanos = System.nanoTime() - serStartNanos;
+        metricsRecorder.recordSerialize(topology.topicName(queue), serElapsedNanos, body.length);
         long startNanos = System.nanoTime();
         ThreadPoolExecutor stripe = dispatchers[stripeIndex(queue, key, dispatchers.length)];
         try {

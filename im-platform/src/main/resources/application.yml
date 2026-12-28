@@ -80,9 +80,26 @@ im:
       enabled: ${IM_MESSAGE_IDEMPOTENCY_ENABLED:true}
       ttl-seconds: ${IM_MESSAGE_IDEMPOTENCY_TTL_SECONDS:86400}
       db-fallback: ${IM_MESSAGE_IDEMPOTENCY_DB_FALLBACK:false}
+    # P4-04 私聊消息发送幂等（convKey + sendId + localId）
+    private-idempotency:
+      enabled: ${IM_PRIVATE_IDEMPOTENCY_ENABLED:true}
+      ttl-seconds: ${IM_PRIVATE_IDEMPOTENCY_TTL_SECONDS:86400}
+      db-fallback: ${IM_PRIVATE_IDEMPOTENCY_DB_FALLBACK:false}
     # P3-10 群消息部分节点 Kafka 投递失败补偿
     compensation:
       max-retries: ${IM_MESSAGE_COMPENSATION_MAX_RETRIES:5}
+    # P4-04/06/07 私聊原子待投递与多实例租约补偿
+    private-compensation:
+      max-retries: ${IM_PRIVATE_COMPENSATION_MAX_RETRIES:5}
+      lease-ms: ${IM_PRIVATE_COMPENSATION_LEASE_MS:15000}
+      claim-batch-size: ${IM_PRIVATE_COMPENSATION_CLAIM_BATCH_SIZE:10}
+    # P4-09 私聊已读回执短窗口聚合
+    private-receipt:
+      window-enabled: ${IM_PRIVATE_RECEIPT_WINDOW_ENABLED:true}
+      window-ms: ${IM_PRIVATE_RECEIPT_WINDOW_MS:80}
+    # P4-06 & P2-R04 好友内部事务 Outbox 开关（混合版本升级需确保旧版 OpenWebhookService 已停用或隔离 internal: 后启用）
+    internal-outbox:
+      enabled: ${IM_INTERNAL_OUTBOX_ENABLED:true}
   # 离线推送（uni-push 2.0）：url 为 URL 化后的云函数地址，secret 需与云函数中的 IM_PUSH_SECRET 一致
   push:
     enabled: ${IM_PUSH_ENABLED:false}

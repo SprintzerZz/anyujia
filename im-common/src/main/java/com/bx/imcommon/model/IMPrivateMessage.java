@@ -21,9 +21,9 @@ public class IMPrivateMessage<T> {
 
 
     /**
-     * 接收者终端类型,默认全部
+     * 接收者终端类型,默认全部有效终端（不含 UNKNOW）
      */
-    private List<Integer> recvTerminals = IMTerminalType.codes();
+    private List<Integer> recvTerminals = IMTerminalType.validCodes();
 
     /**
      * 是否同步消息给自己的其他终端,默认true
@@ -41,7 +41,7 @@ public class IMPrivateMessage<T> {
     private T data;
 
     /**
-     * Kafka 分区路由键（如 p:{minId}:{maxId}），保证同一会话优先路由到固定分区
+     * Kafka 分区路由键（统一格式 p:{minId}_{maxId}），保证同一会话优先路由到固定分区与发布线程
      */
     private String routeKey;
 

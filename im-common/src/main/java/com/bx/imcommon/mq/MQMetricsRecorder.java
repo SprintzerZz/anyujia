@@ -11,6 +11,10 @@ public interface MQMetricsRecorder {
     default void recordPublish(String topic, boolean success, long durationNanos) {
     }
 
+    /** P2-05 观察调用线程（含 Netty EventLoop）同步序列化 Kafka 载荷的耗时与字节数 */
+    default void recordSerialize(String topic, long durationNanos, int payloadBytes) {
+    }
+
     default void recordConsumeBatch(String topic, int recordCount, long durationNanos) {
     }
 

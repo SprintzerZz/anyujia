@@ -90,17 +90,62 @@ export default {
 					// 系统消息
 					this.handleSystemMessage(msgInfo);
 				} else if (cmd == 8) {
-					// P3-08 / P3-10 慢连接恢复后的尾序号核对提示：触发对应群会话强制核对与补拉
-					const tails = msgInfo && msgInfo.groupTails;
-					if (tails && typeof tails === 'object') {
-						const targetIds = new Set(Object.keys(tails));
-						const convKeys = (chatStore.conversations || [])
-							.filter(c => c.type === this.$enums.CONVERSATION_TYPE.GROUP && targetIds.has(String(c.targetId)))
-							.map(c => c.key);
-						if (convKeys.length > 0) {
-							chatStore.verifyConversationsTail(convKeys, true);
+					// P3-08 / P3-10 / P4-11 / P2-04 慢连接恢复后的尾序号核对提示：
+					// 对未知对端（首条消息降级）先补齐会话，再分批触发全部群聊与私聊会话强制核对与补拉
+					const groupTails = msgInfo && msgInfo.groupTails;
+					const privateTails = msgInfo && msgInfo.privateTails;
+					(async () => {
+						const convKeys = [];
+						const seen = new Set();
+						if (groupTails && typeof groupTails === 'object') {
+							for (const groupIdStr of Object.keys(groupTails)) {
+								const gid = Number(groupIdStr);
+								if (!gid) continue;
+								const convKey = this.$db.buildConversationKey(this.$enums.CONVERSATION_TYPE.GROUP, gid);
+								if (!chatStore.conversationMap.has(convKey)) {
+									const group = this.loadGroupInfo(gid);
+									await chatStore.openChat({
+										type: this.$enums.CONVERSATION_TYPE.GROUP,
+										targetId: group.id,
+										showName: group.showGroupName,
+										headImage: group.headImageThumb,
+										isDnd: group.isDnd,
+										isTop: group.isTop
+									});
+								}
+								if (!seen.has(convKey)) {
+									seen.add(convKey);
+									convKeys.push(convKey);
+								}
+							}
 						}
-					}
+						if (privateTails && typeof privateTails === 'object') {
+							for (const friendIdStr of Object.keys(privateTails)) {
+								const fid = Number(friendIdStr);
+								if (!fid) continue;
+								const convKey = this.$db.buildConversationKey(this.$enums.CONVERSATION_TYPE.PRIVATE, fid);
+								if (!chatStore.conversationMap.has(convKey)) {
+									const friend = this.loadFriendInfo(fid);
+									await chatStore.openChat({
+										type: this.$enums.CONVERSATION_TYPE.PRIVATE,
+										targetId: friend.id,
+										showName: friend.showNickName,
+										headImage: friend.headImage,
+										companyName: friend.companyName,
+										isDnd: friend.isDnd,
+										isTop: friend.isTop
+									});
+								}
+								if (!seen.has(convKey)) {
+									seen.add(convKey);
+									convKeys.push(convKey);
+								}
+							}
+						}
+						if (convKeys.length > 0) {
+							await chatStore.verifyConversationsTail(convKeys, true);
+						}
+					})();
 				}
 			});
 			wsApi.onClose((res) => {
@@ -298,7 +343,18 @@ export default {
 			}
 			// 删除好友
 			if (m.type == enums.MESSAGE_TYPE.FRIEND_DEL) {
-				friendStore.removeFriend(friendId);
+				let delVersion;
+				if (m.content) {
+					try {
+						const parsed = JSON.parse(m.content);
+						if (parsed && parsed.version != null) {
+							delVersion = Number(parsed.version);
+						}
+					} catch (e) {
+						// 兼容旧服务端空内容或非 JSON 内容
+					}
+				}
+				friendStore.removeFriend(friendId, delVersion);
 				return;
 			}
 			// 好友在线状态更新

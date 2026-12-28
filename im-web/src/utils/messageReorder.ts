@@ -884,7 +884,7 @@ export class MessageReorderCoordinator {
     }
   }
 
-  /** P1 尾部消息校验：通过批量轻量接口校验服务端最新序号，识别尾部静默丢消息并触发补拉 */
+  /** P1 / P2-04 尾部消息校验：分批（每批最多 100 个）校验服务端最新序号，确保 128+ 降级提示不被截断 */
   async verifyTails(convKeys: string[], opts?: { force?: boolean }): Promise<void> {
     if (this.disposed || !convKeys?.length) {
       return;
@@ -903,10 +903,10 @@ export class MessageReorderCoordinator {
       if (!force && state.lastTailCheckTime > 0 && now - state.lastTailCheckTime < this.options.tailCheckMinIntervalMs) {
         continue;
       }
-      if (this.adapters.isPrivateConv(conv) && friendIds.length < 100 && !privateKeyById.has(conv.targetId)) {
+      if (this.adapters.isPrivateConv(conv) && !privateKeyById.has(conv.targetId)) {
         friendIds.push(conv.targetId);
         privateKeyById.set(conv.targetId, convKey);
-      } else if (this.adapters.isGroupConv(conv) && groupIds.length < 100 && !groupKeyById.has(conv.targetId)) {
+      } else if (this.adapters.isGroupConv(conv) && !groupKeyById.has(conv.targetId)) {
         groupIds.push(conv.targetId);
         groupKeyById.set(conv.targetId, convKey);
       }
@@ -916,37 +916,56 @@ export class MessageReorderCoordinator {
       return;
     }
 
-    try {
-      const tailRes = await this.adapters.fetchTails(friendIds, groupIds);
-      const checkedAt = this.options.now();
+    const BATCH_LIMIT = 100;
+    const totalBatches = Math.max(
+      Math.ceil(friendIds.length / BATCH_LIMIT),
+      Math.ceil(groupIds.length / BATCH_LIMIT)
+    );
 
-      const applyTailMap = async (map: Record<string, number> | undefined, keyById: Map<number, string>) => {
-        if (!map) return;
-        for (const [idStr, rawMax] of Object.entries(map)) {
-          const convKey = keyById.get(Number(idStr));
-          if (!convKey) continue;
-          const serverMaxSeqNo = Number(rawMax || 0);
-          await this.runSerial(convKey, async () => {
-            const conv = this.adapters.getConversation(convKey);
-            if (!conv) return;
-            const state = this.getOrCreateState(convKey);
-            state.lastTailCheckTime = checkedAt;
-            const continuous = normalizeContinuousSeqNo(conv);
-            if (serverMaxSeqNo > Number(conv.maxSeqNo || 0)) {
-              conv.maxSeqNo = serverMaxSeqNo;
-              await this.adapters.onSaveConversation(conv);
-            }
-            if (serverMaxSeqNo > continuous || Number(conv.maxSeqNo || 0) > continuous || state.buffer.size > 0) {
-              this.scheduleGapPull(convKey, undefined, Math.max(serverMaxSeqNo, Number(conv.maxSeqNo || 0)));
-            }
-          });
-        }
-      };
+    const applyTailMap = async (
+      map: Record<string, number> | undefined,
+      keyById: Map<number, string>,
+      checkedAt: number
+    ) => {
+      if (!map) return;
+      for (const [idStr, rawMax] of Object.entries(map)) {
+        const convKey = keyById.get(Number(idStr));
+        if (!convKey) continue;
+        const serverMaxSeqNo = Number(rawMax || 0);
+        await this.runSerial(convKey, async () => {
+          const conv = this.adapters.getConversation(convKey);
+          if (!conv) return;
+          const state = this.getOrCreateState(convKey);
+          state.lastTailCheckTime = checkedAt;
+          const continuous = normalizeContinuousSeqNo(conv);
+          if (serverMaxSeqNo > Number(conv.maxSeqNo || 0)) {
+            conv.maxSeqNo = serverMaxSeqNo;
+            await this.adapters.onSaveConversation(conv);
+          }
+          if (serverMaxSeqNo > continuous || Number(conv.maxSeqNo || 0) > continuous || state.buffer.size > 0) {
+            this.scheduleGapPull(convKey, undefined, Math.max(serverMaxSeqNo, Number(conv.maxSeqNo || 0)));
+          }
+        });
+      }
+    };
 
-      await applyTailMap(tailRes?.privateMaxSeqNos, privateKeyById);
-      await applyTailMap(tailRes?.groupMaxSeqNos, groupKeyById);
-    } catch {
-      // 尾部校验属于后台兜底，失败时静默忽略，等待下次触发
+    for (let batchIdx = 0; batchIdx < totalBatches; batchIdx++) {
+      if (this.disposed) {
+        return;
+      }
+      const friendChunk = friendIds.slice(batchIdx * BATCH_LIMIT, (batchIdx + 1) * BATCH_LIMIT);
+      const groupChunk = groupIds.slice(batchIdx * BATCH_LIMIT, (batchIdx + 1) * BATCH_LIMIT);
+      if (!friendChunk.length && !groupChunk.length) {
+        continue;
+      }
+      try {
+        const tailRes = await this.adapters.fetchTails(friendChunk, groupChunk);
+        const checkedAt = this.options.now();
+        await applyTailMap(tailRes?.privateMaxSeqNos, privateKeyById, checkedAt);
+        await applyTailMap(tailRes?.groupMaxSeqNos, groupKeyById, checkedAt);
+      } catch {
+        // 尾部校验属于后台兜底，单批失败不阻断其余批次
+      }
     }
   }
 

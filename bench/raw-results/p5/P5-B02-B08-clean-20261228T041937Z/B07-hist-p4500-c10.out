@@ -1,0 +1,1 @@
+{"case":"history-conc","concurrency":10,"page_size":20,"passed":true,"qps":4158.129228057072,"query_fail":0,"query_latency":{"avg_ms":2.366542680580937,"count":41588,"max_ms":13.41,"overflow_count":0,"p50_ms":2.4,"p90_ms":2.9,"p95_ms":3.1,"p999_ms":5.4,"p99_ms":3.5,"upper_bound_ms":300000},"query_ok":41588,"row_mismatch":0,"seconds":10.001613158}

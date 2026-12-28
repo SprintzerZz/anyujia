@@ -1,0 +1,47 @@
+{
+  "name": "B03-offline-0pct",
+  "rc": 1,
+  "delta": {
+    "dt": 29.334,
+    "redis_cmds_delta": 481296,
+    "mysql_delta": {
+      "Com_insert": 237,
+      "Com_select": 319,
+      "Com_update": 3254
+    },
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "offline-load",
+    "http_latency": {
+      "avg_ms": 6.616333466693339,
+      "count": 4999,
+      "max_ms": 14.159,
+      "overflow_count": 0,
+      "p50_ms": 3.1,
+      "p90_ms": 12.2,
+      "p95_ms": 12.4,
+      "p999_ms": 13.5,
+      "p99_ms": 12.9,
+      "upper_bound_ms": 300000
+    },
+    "offline_missing": 0,
+    "offline_pct": 0,
+    "offline_pulled": 0,
+    "offline_sent": 0,
+    "online_excess": 0,
+    "online_missing": 0,
+    "online_sent": 3928,
+    "pairs": 50,
+    "passed": false,
+    "pull_latency": {
+      "count": 0,
+      "overflow_count": 0,
+      "upper_bound_ms": 300000
+    },
+    "send_fail": 1071,
+    "send_ok": 3928,
+    "send_qps": 157.07289361302048,
+    "send_seconds": 25.007497536
+  }
+}

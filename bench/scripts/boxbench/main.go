@@ -53,6 +53,8 @@ var (
 	senders         = flag.Int("senders", 10, "group: senders per group")
 	drainWait       = flag.Duration("drain", 20*time.Second, "max idle wait for pending deliveries")
 	ackEnabled      = flag.Bool("ack", true, "send delivery ack for private messages")
+	privateTrace    = flag.String("private-trace", "", "mixed: write private send and receive events as JSONL")
+	settle          = flag.Duration("settle", 0, "mixed: keep receiving and acknowledging after sending stops")
 	outFile         = flag.String("out", "/opt/boxbench/results/results.jsonl", "append json summary here")
 	label           = flag.String("label", "", "label for result")
 	password        = flag.String("pwd", "123456", "login password")
@@ -155,9 +157,13 @@ func (h *Hist) Snapshot() map[string]float64 {
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 func mintToken(uid int64) string {
+	return mintTerminalToken(uid, 0)
+}
+
+func mintTerminalToken(uid int64, terminal int) string {
 	info, _ := json.Marshal(map[string]any{
 		"userId":   uid,
-		"terminal": 0,
+		"terminal": terminal,
 		"userName": fmt.Sprintf("u%d", uid),
 		"nickName": fmt.Sprintf("u%d", uid),
 	})
@@ -534,6 +540,7 @@ func (c *Client) readLoop(conn *websocket.Conn) {
 				}
 			}
 			if m.Cmd == 3 {
+				recordPrivateEvent("received", d, "")
 				atomic.AddInt64(&cRecvPrivate, 1)
 				if *ackEnabled {
 					if id, err := d.Id.Int64(); err == nil {
@@ -787,14 +794,22 @@ var paceStart time.Time
 var paceN int64
 
 func pace() {
+	paceBefore(time.Time{})
+}
+
+func paceBefore(deadline time.Time) bool {
 	if *qps <= 0 {
-		return
+		return deadline.IsZero() || time.Now().Before(deadline)
 	}
 	n := atomic.AddInt64(&paceN, 1)
 	t := paceStart.Add(time.Duration(float64(n) / *qps * float64(time.Second)))
+	if !deadline.IsZero() && !t.Before(deadline) {
+		return false
+	}
 	if d := time.Until(t); d > 0 {
 		time.Sleep(d)
 	}
+	return deadline.IsZero() || time.Now().Before(deadline)
 }
 
 func makeContent(tag byte) string {
@@ -811,6 +826,28 @@ func makeContent(tag byte) string {
 
 var localSeq int64
 
+var privateEvents *json.Encoder
+var privateEventsMu sync.Mutex
+var privateEventsDone bool
+
+func recordPrivateEvent(event string, message msgData, localID string) {
+	if privateEvents == nil {
+		return
+	}
+	privateEventsMu.Lock()
+	defer privateEventsMu.Unlock()
+	if privateEventsDone {
+		return
+	}
+	if err := privateEvents.Encode(map[string]any{
+		"event": event, "messageId": message.Id.String(), "sender": message.SendId.String(),
+		"recipient": message.RecvId.String(), "sequence": message.SeqNo.String(), "terminal": 0,
+		"localId": localID,
+	}); err != nil {
+		log.Fatalf("write private trace: %v", err)
+	}
+}
+
 func sendTagged(path, token string, body map[string]any, tag byte) bool {
 	// Keep localId <= 32 chars (schema varchar(32))
 	lid := strconv.FormatInt(atomic.AddInt64(&localSeq, 1), 36) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -821,7 +858,7 @@ func sendTagged(path, token string, body map[string]any, tag byte) bool {
 	body["type"] = 0
 	body["content"] = makeContent(tag)
 	st := time.Now()
-	_, statusCode, err := doJSON("POST", path, token, body)
+	response, statusCode, err := doJSON("POST", path, token, body)
 	lat := time.Since(st)
 	if tag == 'm' {
 		httpHist.Add(lat)
@@ -843,6 +880,13 @@ func sendTagged(path, token string, body map[string]any, tag byte) bool {
 		atomic.AddInt64(&cWarmupSendOK, 1)
 	} else if tag == 'm' {
 		atomic.AddInt64(&cSendOK, 1)
+		if privateEvents != nil && path == "/message/private/send" {
+			var message msgData
+			if err := json.Unmarshal(response.Data, &message); err != nil {
+				log.Fatalf("decode private send response for tracing: %v", err)
+			}
+			recordPrivateEvent("accepted", message, lid)
+		}
 	}
 	return true
 }
@@ -909,6 +953,24 @@ func wsURLDist(clients map[int64]*Client) map[string]int {
 	return dist
 }
 
+func redactedArgs(args []string) []string {
+	safe := append([]string(nil), args...)
+	for i := 0; i < len(safe); i++ {
+		arg := safe[i]
+		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if !strings.HasPrefix(arg, "-") || (name != "secret" && name != "pwd") {
+			continue
+		}
+		if inline {
+			safe[i] = arg[:strings.IndexByte(arg, '=')+1] + "[redacted]"
+		} else if i+1 < len(safe) {
+			i++
+			safe[i] = "[redacted]"
+		}
+	}
+	return safe
+}
+
 func summary(extra map[string]any) {
 	errs := map[string]int64{}
 	errSample.Range(func(k, v any) bool { errs[k.(string)] = atomic.LoadInt64(v.(*int64)); return true })
@@ -951,7 +1013,7 @@ func summary(extra map[string]any) {
 	}
 
 	res := map[string]any{
-		"time": time.Now().Format(time.RFC3339), "mode": *mode, "label": *label, "args": os.Args[1:],
+		"time": time.Now().Format(time.RFC3339), "mode": *mode, "label": *label, "args": redactedArgs(os.Args[1:]),
 		"conn_ok": cConnOK, "conn_fail": cConnFail, "conn_closed": cConnClosed,
 		"hb_sent": hbSent, "hb_pong": hbPong, "hb_success_rate": hbRate,
 		"warmup_send_ok": cWarmupSendOK, "warmup_recv_group": cWarmupRecvGroup, "warmup_recv_private": cWarmupRecvPrivate,
@@ -993,6 +1055,17 @@ type groupDef struct {
 
 func main() {
 	flag.Parse()
+	if *privateTrace != "" {
+		if *mode != "mixed" {
+			log.Fatal("-private-trace requires -mode mixed")
+		}
+		file, err := os.OpenFile(*privateTrace, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			log.Fatalf("open private trace: %v", err)
+		}
+		defer file.Close()
+		privateEvents = json.NewEncoder(file)
+	}
 	runStartNs = time.Now().UnixNano()
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	stop := make(chan struct{})
@@ -1001,6 +1074,10 @@ func main() {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 
 	switch *mode {
+	case "p5":
+		if err := runP5Scenario(); err != nil {
+			log.Fatal(err)
+		}
 	case "conn":
 		st := time.Now()
 		clients := connectAll(*from, *to)
@@ -1028,14 +1105,14 @@ func main() {
 		startHeartbeat(clients)
 		time.Sleep(2 * time.Second)
 
-		// Choose active users (must be within friend ring [1..ringSize] so private sends succeed)
+		// Choose active users (must be within friend ring [from..from+ringSize-1] so private sends succeed)
 		activeUsers := make([]*Client, 0)
 		maxActive := int(float64(len(clients)) * *activeRatio)
 		if maxActive < 1 {
 			maxActive = 1
 		}
 		for uid := *from; uid <= *to && len(activeUsers) < maxActive; uid++ {
-			if uid <= *ringSize {
+			if uid < *from+*ringSize {
 				if c := clients[uid]; c != nil {
 					activeUsers = append(activeUsers, c)
 				}
@@ -1061,8 +1138,7 @@ func main() {
 				}
 				idx := 0
 				for time.Now().Before(deadline) && !shuttingDown.Load() {
-					pace()
-					if time.Now().After(deadline) {
+					if !paceBefore(deadline) {
 						break
 					}
 					if sendTagged("/message/private/send", c.token, map[string]any{"recvId": fs[idx%len(fs)]}, 'm') {
@@ -1079,7 +1155,7 @@ func main() {
 			urls := strings.Split(*wsList, ",")
 			churnList := make([]*Client, 0, len(clients))
 			for _, c := range clients {
-				if c.uid > *ringSize {
+				if c.uid >= *from+*ringSize {
 					churnList = append(churnList, c)
 				}
 			}
@@ -1121,8 +1197,15 @@ func main() {
 
 		wg.Wait()
 		sendElapsed := time.Since(steadyStart)
+		settleUntil := time.Now().Add(*settle)
 		d := drain(func() int64 { return atomic.LoadInt64(&cExpected) }, func() int64 { return atomic.LoadInt64(&cRecvPrivate) })
+		if remaining := time.Until(settleUntil); remaining > 0 {
+			time.Sleep(remaining)
+		}
 		shuttingDown.Store(true)
+		privateEventsMu.Lock()
+		privateEventsDone = true
+		privateEventsMu.Unlock()
 		summary(map[string]any{
 			"connect_seconds": elapsed.Seconds(),
 			"active_ratio":    *activeRatio,

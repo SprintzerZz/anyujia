@@ -1,0 +1,925 @@
+[
+  {
+    "name": "B02-dual-load-same-100p",
+    "rc": 0,
+    "delta": {
+      "dt": 31.615,
+      "redis_cmds_delta": 695054,
+      "mysql_delta": {
+        "Com_insert": 293,
+        "Com_select": 913,
+        "Com_update": 5443
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-load",
+      "cross": false,
+      "excess": 0,
+      "http_latency": {
+        "avg_ms": 8.07888897779556,
+        "count": 4999,
+        "max_ms": 16.768,
+        "overflow_count": 0,
+        "p50_ms": 11.6,
+        "p90_ms": 12.2,
+        "p95_ms": 12.4,
+        "p999_ms": 13.5,
+        "p99_ms": 12.8,
+        "upper_bound_ms": 300000
+      },
+      "missing": 0,
+      "pairs": 100,
+      "passed": true,
+      "r0_recv": 4999,
+      "r1_recv": 4999,
+      "s0_recv": 0,
+      "s1_recv": 4999,
+      "send_fail": 0,
+      "send_ok": 4999,
+      "send_qps": 199.9023221510054,
+      "send_seconds": 25.007213254
+    }
+  },
+  {
+    "name": "B02-dual-load-cross-100p",
+    "rc": 0,
+    "delta": {
+      "dt": 31.537,
+      "redis_cmds_delta": 710636,
+      "mysql_delta": {
+        "Com_insert": 290,
+        "Com_select": 863,
+        "Com_update": 6346
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-load",
+      "cross": true,
+      "excess": 0,
+      "http_latency": {
+        "avg_ms": 8.316017803560712,
+        "count": 4999,
+        "max_ms": 19.818,
+        "overflow_count": 0,
+        "p50_ms": 11.8,
+        "p90_ms": 12.4,
+        "p95_ms": 12.7,
+        "p999_ms": 13.8,
+        "p99_ms": 13,
+        "upper_bound_ms": 300000
+      },
+      "missing": 0,
+      "pairs": 100,
+      "passed": true,
+      "r0_recv": 4999,
+      "r1_recv": 4999,
+      "s0_recv": 0,
+      "s1_recv": 4999,
+      "send_fail": 0,
+      "send_ok": 4999,
+      "send_qps": 199.90206947572926,
+      "send_seconds": 25.007244863
+    }
+  },
+  {
+    "name": "B03-offline-0pct-100p",
+    "rc": 0,
+    "delta": {
+      "dt": 29.528,
+      "redis_cmds_delta": 591084,
+      "mysql_delta": {
+        "Com_insert": 268,
+        "Com_select": 561,
+        "Com_update": 4303
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 8.298434886977395,
+        "count": 4999,
+        "max_ms": 17.919,
+        "overflow_count": 0,
+        "p50_ms": 11.8,
+        "p90_ms": 12.4,
+        "p95_ms": 12.6,
+        "p999_ms": 13.9,
+        "p99_ms": 13,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 0,
+      "offline_pulled": 0,
+      "offline_sent": 0,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 4999,
+      "pairs": 100,
+      "passed": true,
+      "pull_latency": {
+        "count": 0,
+        "overflow_count": 0,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 0,
+      "send_ok": 4999,
+      "send_qps": 199.89824709767754,
+      "send_seconds": 25.007723042
+    }
+  },
+  {
+    "name": "B03-offline-50pct-100p",
+    "rc": 0,
+    "delta": {
+      "dt": 29.612,
+      "redis_cmds_delta": 540338,
+      "mysql_delta": {
+        "Com_insert": 263,
+        "Com_select": 613,
+        "Com_update": 2266
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 5.366575515103021,
+        "count": 4999,
+        "max_ms": 13.897,
+        "overflow_count": 0,
+        "p50_ms": 1.8,
+        "p90_ms": 12,
+        "p95_ms": 12.3,
+        "p999_ms": 13.4,
+        "p99_ms": 12.7,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 50,
+      "offline_pulled": 2520,
+      "offline_sent": 2520,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 2479,
+      "pairs": 100,
+      "passed": true,
+      "pull_latency": {
+        "avg_ms": 4.79274,
+        "count": 50,
+        "max_ms": 7.319,
+        "overflow_count": 0,
+        "p50_ms": 4.7,
+        "p90_ms": 5.8,
+        "p95_ms": 6.7,
+        "p999_ms": 7.4,
+        "p99_ms": 7.4,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 0,
+      "send_ok": 4999,
+      "send_qps": 199.95707352425129,
+      "send_seconds": 25.000365888
+    }
+  },
+  {
+    "name": "B03-offline-100pct-100p",
+    "rc": 0,
+    "delta": {
+      "dt": 29.827,
+      "redis_cmds_delta": 494105,
+      "mysql_delta": {
+        "Com_insert": 256,
+        "Com_select": 761,
+        "Com_update": 130
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 1.3689269853970794,
+        "count": 4999,
+        "max_ms": 3.557,
+        "overflow_count": 0,
+        "p50_ms": 1.4,
+        "p90_ms": 1.6,
+        "p95_ms": 1.7,
+        "p999_ms": 2.4,
+        "p99_ms": 2,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 100,
+      "offline_pulled": 4999,
+      "offline_sent": 4999,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 0,
+      "pairs": 100,
+      "passed": true,
+      "pull_latency": {
+        "avg_ms": 4.91868,
+        "count": 100,
+        "max_ms": 40.51,
+        "overflow_count": 0,
+        "p50_ms": 4.5,
+        "p90_ms": 5.3,
+        "p95_ms": 5.9,
+        "p999_ms": 40.6,
+        "p99_ms": 7,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 0,
+      "send_ok": 4999,
+      "send_qps": 199.95404898359047,
+      "send_seconds": 25.000744048
+    }
+  },
+  {
+    "name": "B05-read-20ms",
+    "rc": 0,
+    "delta": {
+      "dt": 2.572,
+      "redis_cmds_delta": 4352,
+      "mysql_delta": {
+        "Com_insert": 6,
+        "Com_select": 11,
+        "Com_update": 11
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 1.81444,
+        "count": 25,
+        "max_ms": 3.489,
+        "overflow_count": 0,
+        "p50_ms": 1.8,
+        "p90_ms": 2.1,
+        "p95_ms": 2.4,
+        "p999_ms": 3.5,
+        "p99_ms": 3.5,
+        "upper_bound_ms": 300000
+      },
+      "messages": 25,
+      "passed": true,
+      "query": {
+        "final_read_id": 2840924,
+        "latency": {
+          "avg_ms": 1.34452,
+          "count": 25,
+          "max_ms": 4.63,
+          "overflow_count": 0,
+          "p50_ms": 1.2,
+          "p90_ms": 1.4,
+          "p95_ms": 2.4,
+          "p999_ms": 4.7,
+          "p99_ms": 4.7,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B05-read-80ms",
+    "rc": 0,
+    "delta": {
+      "dt": 5.494,
+      "redis_cmds_delta": 10542,
+      "mysql_delta": {
+        "Com_insert": 21,
+        "Com_select": 11,
+        "Com_update": 20
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 2.14208,
+        "count": 25,
+        "max_ms": 3.477,
+        "overflow_count": 0,
+        "p50_ms": 2.1,
+        "p90_ms": 2.4,
+        "p95_ms": 2.8,
+        "p999_ms": 3.5,
+        "p99_ms": 3.5,
+        "upper_bound_ms": 300000
+      },
+      "messages": 25,
+      "passed": true,
+      "query": {
+        "final_read_id": 2840949,
+        "latency": {
+          "avg_ms": 1.38544,
+          "count": 25,
+          "max_ms": 3.198,
+          "overflow_count": 0,
+          "p50_ms": 1.3,
+          "p90_ms": 1.7,
+          "p95_ms": 1.9,
+          "p999_ms": 3.2,
+          "p99_ms": 3.2,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B05-read-200ms",
+    "rc": 0,
+    "delta": {
+      "dt": 11.393,
+      "redis_cmds_delta": 20347,
+      "mysql_delta": {
+        "Com_insert": 25,
+        "Com_select": 23,
+        "Com_update": 35
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 2.24368,
+        "count": 25,
+        "max_ms": 3.6,
+        "overflow_count": 0,
+        "p50_ms": 2.2,
+        "p90_ms": 2.5,
+        "p95_ms": 2.6,
+        "p999_ms": 3.7,
+        "p99_ms": 3.7,
+        "upper_bound_ms": 300000
+      },
+      "messages": 25,
+      "passed": true,
+      "query": {
+        "final_read_id": 2840974,
+        "latency": {
+          "avg_ms": 1.42456,
+          "count": 25,
+          "max_ms": 2.153,
+          "overflow_count": 0,
+          "p50_ms": 1.4,
+          "p90_ms": 1.6,
+          "p95_ms": 1.6,
+          "p999_ms": 2.2,
+          "p99_ms": 2.2,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B08-login-pull-chain",
+    "rc": 0,
+    "delta": {
+      "dt": 0.896,
+      "redis_cmds_delta": 3030,
+      "mysql_delta": {
+        "Com_insert": 5,
+        "Com_select": 17,
+        "Com_update": 4
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "login-pull",
+      "cross_page_dup": 0,
+      "extra_sent": 20,
+      "initial_sent": 8,
+      "login_ms": 54.016,
+      "missing_extra": 0,
+      "missing_init": 0,
+      "passed": true,
+      "pull1_ms": 11.439,
+      "pull2_ms": 5.791,
+      "round1_rows": 12,
+      "round2_rows": 16
+    }
+  },
+  {
+    "name": "B06-read-p0",
+    "rc": 0,
+    "delta": {
+      "dt": 2.34,
+      "redis_cmds_delta": 5551,
+      "mysql_delta": {
+        "Com_insert": 5,
+        "Com_select": 7,
+        "Com_update": 5
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 1.80975,
+        "count": 20,
+        "max_ms": 3.718,
+        "overflow_count": 0,
+        "p50_ms": 1.7,
+        "p90_ms": 2.1,
+        "p95_ms": 2.2,
+        "p999_ms": 3.8,
+        "p99_ms": 3.8,
+        "upper_bound_ms": 300000
+      },
+      "messages": 20,
+      "passed": true,
+      "query": {
+        "final_read_id": 2841022,
+        "latency": {
+          "avg_ms": 1.07435,
+          "count": 20,
+          "max_ms": 2.343,
+          "overflow_count": 0,
+          "p50_ms": 1,
+          "p90_ms": 1.3,
+          "p95_ms": 1.4,
+          "p999_ms": 2.4,
+          "p99_ms": 2.4,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B07-hist-p0-c1",
+    "rc": 0,
+    "delta": {
+      "dt": 10.791,
+      "redis_cmds_delta": 97094,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 7330,
+        "Com_update": 12
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 1,
+      "page_size": 20,
+      "passed": true,
+      "qps": 730.0589624366447,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 1.3357831803862483,
+        "count": 7301,
+        "max_ms": 17.039,
+        "overflow_count": 0,
+        "p50_ms": 1.4,
+        "p90_ms": 1.5,
+        "p95_ms": 1.6,
+        "p999_ms": 2.7,
+        "p99_ms": 1.8,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 7301,
+      "row_mismatch": 0,
+      "seconds": 10.000562113
+    }
+  },
+  {
+    "name": "B07-hist-p0-c10",
+    "rc": 0,
+    "delta": {
+      "dt": 10.788,
+      "redis_cmds_delta": 474348,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 41445,
+        "Com_update": 10
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 10,
+      "page_size": 20,
+      "passed": true,
+      "qps": 4140.703600733755,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 2.3767478871879075,
+        "count": 41414,
+        "max_ms": 8.897,
+        "overflow_count": 0,
+        "p50_ms": 2.4,
+        "p90_ms": 2.9,
+        "p95_ms": 3.1,
+        "p999_ms": 5.6,
+        "p99_ms": 3.6,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 41414,
+      "row_mismatch": 0,
+      "seconds": 10.001681838
+    }
+  },
+  {
+    "name": "B07-hist-p0-c50",
+    "rc": 0,
+    "delta": {
+      "dt": 10.799,
+      "redis_cmds_delta": 601360,
+      "mysql_delta": {
+        "Com_insert": 2,
+        "Com_select": 53212,
+        "Com_update": 12
+      },
+      "store_pending_before": 0.0,
+      "store_pending_after": 0.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 50,
+      "page_size": 20,
+      "passed": true,
+      "qps": 5313.874244317991,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 9.367747385842172,
+        "count": 53172,
+        "max_ms": 27.477,
+        "overflow_count": 0,
+        "p50_ms": 9.2,
+        "p90_ms": 12.1,
+        "p95_ms": 13.1,
+        "p999_ms": 21,
+        "p99_ms": 15.8,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 53172,
+      "row_mismatch": 0,
+      "seconds": 10.006258627
+    }
+  },
+  {
+    "name": "B06-read-p4500",
+    "rc": 0,
+    "delta": {
+      "dt": 1.845,
+      "redis_cmds_delta": 2318,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 7,
+        "Com_update": 3
+      },
+      "store_pending_before": 4499.0,
+      "store_pending_after": 4519.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 2.0472,
+        "count": 20,
+        "max_ms": 3.849,
+        "overflow_count": 0,
+        "p50_ms": 2,
+        "p90_ms": 2.3,
+        "p95_ms": 2.5,
+        "p999_ms": 3.9,
+        "p99_ms": 3.9,
+        "upper_bound_ms": 300000
+      },
+      "messages": 20,
+      "passed": true,
+      "query": {
+        "final_read_id": 2845601,
+        "latency": {
+          "avg_ms": 1.2405,
+          "count": 20,
+          "max_ms": 2.685,
+          "overflow_count": 0,
+          "p50_ms": 1.3,
+          "p90_ms": 1.4,
+          "p95_ms": 1.5,
+          "p999_ms": 2.7,
+          "p99_ms": 2.7,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B07-hist-p4500-c1",
+    "rc": 0,
+    "delta": {
+      "dt": 10.49,
+      "redis_cmds_delta": 96123,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 7519,
+        "Com_update": 10
+      },
+      "store_pending_before": 4519.0,
+      "store_pending_after": 4519.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 1,
+      "page_size": 20,
+      "passed": true,
+      "qps": 749.3659019031121,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 1.300389378169202,
+        "count": 7494,
+        "max_ms": 6.969,
+        "overflow_count": 0,
+        "p50_ms": 1.3,
+        "p90_ms": 1.5,
+        "p95_ms": 1.5,
+        "p999_ms": 2.2,
+        "p99_ms": 1.6,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 7494,
+      "row_mismatch": 0,
+      "seconds": 10.000455026
+    }
+  },
+  {
+    "name": "B07-hist-p4500-c10",
+    "rc": 0,
+    "delta": {
+      "dt": 10.63,
+      "redis_cmds_delta": 471203,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 41611,
+        "Com_update": 10
+      },
+      "store_pending_before": 4519.0,
+      "store_pending_after": 4519.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 10,
+      "page_size": 20,
+      "passed": true,
+      "qps": 4158.129228057072,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 2.366542680580937,
+        "count": 41588,
+        "max_ms": 13.41,
+        "overflow_count": 0,
+        "p50_ms": 2.4,
+        "p90_ms": 2.9,
+        "p95_ms": 3.1,
+        "p999_ms": 5.4,
+        "p99_ms": 3.5,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 41588,
+      "row_mismatch": 0,
+      "seconds": 10.001613158
+    }
+  },
+  {
+    "name": "B07-hist-p4500-c50",
+    "rc": 0,
+    "delta": {
+      "dt": 10.48,
+      "redis_cmds_delta": 592235,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 52495,
+        "Com_update": 10
+      },
+      "store_pending_before": 4519.0,
+      "store_pending_after": 4519.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 50,
+      "page_size": 20,
+      "passed": true,
+      "qps": 5244.242319012857,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 9.492915858283622,
+        "count": 52471,
+        "max_ms": 91.852,
+        "overflow_count": 0,
+        "p50_ms": 9.4,
+        "p90_ms": 12.3,
+        "p95_ms": 13.4,
+        "p999_ms": 21.3,
+        "p99_ms": 16,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 52471,
+      "row_mismatch": 0,
+      "seconds": 10.005449178
+    }
+  },
+  {
+    "name": "B06-read-p40k",
+    "rc": 0,
+    "delta": {
+      "dt": 1.863,
+      "redis_cmds_delta": 6395,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 1570,
+        "Com_update": 3
+      },
+      "store_pending_before": 42018.0,
+      "store_pending_after": 42038.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "read",
+      "http_latency": {
+        "avg_ms": 2.0755,
+        "count": 20,
+        "max_ms": 3.853,
+        "overflow_count": 0,
+        "p50_ms": 1.8,
+        "p90_ms": 2.9,
+        "p95_ms": 3,
+        "p999_ms": 3.9,
+        "p99_ms": 3.9,
+        "upper_bound_ms": 300000
+      },
+      "messages": 20,
+      "passed": true,
+      "query": {
+        "final_read_id": 2883180,
+        "latency": {
+          "avg_ms": 1.13615,
+          "count": 20,
+          "max_ms": 2.35,
+          "overflow_count": 0,
+          "p50_ms": 1.1,
+          "p90_ms": 1.5,
+          "p95_ms": 1.6,
+          "p999_ms": 2.4,
+          "p99_ms": 2.4,
+          "upper_bound_ms": 300000
+        }
+      }
+    }
+  },
+  {
+    "name": "B07-hist-p40k-c1",
+    "rc": 0,
+    "delta": {
+      "dt": 10.47,
+      "redis_cmds_delta": 97820,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 7532,
+        "Com_update": 10
+      },
+      "store_pending_before": 42038.0,
+      "store_pending_after": 42038.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 1,
+      "page_size": 20,
+      "passed": true,
+      "qps": 750.6754447305949,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 1.2980652724124149,
+        "count": 7507,
+        "max_ms": 10.174,
+        "overflow_count": 0,
+        "p50_ms": 1.3,
+        "p90_ms": 1.4,
+        "p95_ms": 1.5,
+        "p999_ms": 2.3,
+        "p99_ms": 1.6,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 7507,
+      "row_mismatch": 0,
+      "seconds": 10.000327109
+    }
+  },
+  {
+    "name": "B07-hist-p40k-c10",
+    "rc": 0,
+    "delta": {
+      "dt": 10.502,
+      "redis_cmds_delta": 467168,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 41084,
+        "Com_update": 10
+      },
+      "store_pending_before": 42038.0,
+      "store_pending_after": 42038.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 10,
+      "page_size": 20,
+      "passed": true,
+      "qps": 4105.015633493988,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 2.397513943349814,
+        "count": 41059,
+        "max_ms": 13.565,
+        "overflow_count": 0,
+        "p50_ms": 2.4,
+        "p90_ms": 2.9,
+        "p95_ms": 3.1,
+        "p999_ms": 5,
+        "p99_ms": 3.6,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 41059,
+      "row_mismatch": 0,
+      "seconds": 10.002154356
+    }
+  },
+  {
+    "name": "B07-hist-p40k-c50",
+    "rc": 0,
+    "delta": {
+      "dt": 10.569,
+      "redis_cmds_delta": 603603,
+      "mysql_delta": {
+        "Com_insert": 1,
+        "Com_select": 53435,
+        "Com_update": 12
+      },
+      "store_pending_before": 42038.0,
+      "store_pending_after": 42038.0,
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "history-conc",
+      "concurrency": 50,
+      "page_size": 20,
+      "passed": true,
+      "qps": 5337.6972972249405,
+      "query_fail": 0,
+      "query_latency": {
+        "avg_ms": 9.325714283039359,
+        "count": 53406,
+        "max_ms": 95.265,
+        "overflow_count": 0,
+        "p50_ms": 9.2,
+        "p90_ms": 12.1,
+        "p95_ms": 13.1,
+        "p999_ms": 20.5,
+        "p99_ms": 15.4,
+        "upper_bound_ms": 300000
+      },
+      "query_ok": 53406,
+      "row_mismatch": 0,
+      "seconds": 10.005438118
+    }
+  },
+  {
+    "name": "B06-B07-drain",
+    "remaining_pending": 0.0,
+    "drain_seconds": 4.77
+  }
+]

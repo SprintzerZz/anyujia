@@ -35,6 +35,9 @@ public class BenchFaultController {
         if (body.containsKey("sendDelayMaxMs")) {
             BenchRuntimeConfig.sendDelayMaxMs = ((Number) body.get("sendDelayMaxMs")).intValue();
         }
+        if (body.containsKey("holdBeforeDeliveryCleanupMs")) {
+            BenchRuntimeConfig.holdBeforeDeliveryCleanupMs = ((Number) body.get("holdBeforeDeliveryCleanupMs")).intValue();
+        }
         if (body.containsKey("holdBatchFlush")) {
             BenchRuntimeConfig.holdBatchFlush = Boolean.TRUE.equals(body.get("holdBatchFlush"));
         }
@@ -83,6 +86,20 @@ public class BenchFaultController {
         groupBatchStore.flushPending();
         privateBatchStore.flushPending();
         return ResultUtils.success("flushed");
+    }
+
+    @PostMapping("/replayPrivateDlq/{id}")
+    public Result<Boolean> replayPrivateDlq(@org.springframework.web.bind.annotation.PathVariable Long id,
+                                            @RequestParam(required = false) String repairedLocalId) {
+        boolean ok = privateBatchStore.replayDlqMessage(id, msg -> {
+            if (repairedLocalId != null && !repairedLocalId.isBlank()) {
+                msg.setLocalId(repairedLocalId);
+            } else if (msg.getLocalId() != null && msg.getLocalId().length() > 32) {
+                msg.setLocalId(msg.getLocalId().substring(0, 32));
+            }
+            return msg;
+        });
+        return ResultUtils.success(ok);
     }
 
     @GetMapping("/metrics")

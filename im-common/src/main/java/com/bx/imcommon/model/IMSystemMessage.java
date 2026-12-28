@@ -18,7 +18,7 @@ public class IMSystemMessage<T> {
     /**
      * 接收者终端类型,默认全部
      */
-    private List<Integer> recvTerminals = IMTerminalType.codes();
+    private List<Integer> recvTerminals = IMTerminalType.validCodes();
 
     /**
      * 是否需要回推发送结果,默认true

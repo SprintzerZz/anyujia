@@ -2,11 +2,11 @@
 
 [全部文档](../README.md) / 性能优化与压测
 
-先读[双机全链路总报告](reports/FINAL_BENCHMARK_REPORT.md)，了解大群扇出、消息保序和长连接三个专项。后续的 [P2 专项报告](reports/P2_BENCHMARK_REPORT.md)和 [P3 推送可靠性报告](reports/P3_BENCHMARK_REPORT.md)分别记录了新的测试场景。跨阶段比较时，请先核对各报告的机器规格、群规模和限流配置。
+先读[双机全链路总报告](reports/FINAL_BENCHMARK_REPORT.md)，了解大群扇出、消息保序和长连接三个专项。后续的 [P2 专项报告](reports/P2_BENCHMARK_REPORT.md)、[P3 推送可靠性报告](reports/P3_BENCHMARK_REPORT.md)和 [P5 私聊全链路压测报告](reports/P5_PRIVATE_BENCHMARK_REPORT.md)分别记录了新的测试场景与实测优化闭环。跨阶段比较时，请先核对各报告的机器规格、群规模和限流配置。
 
 ## 报告与图表
 
-点击报告查看测试条件和结论，点击图名打开原图。共 [22 张 PNG](charts/)，每组最后一列链接到生成这些图表的原始数据。
+点击报告查看测试条件和结论，点击图名打开原图。共 [26 张 PNG](charts/)，每组最后一列链接到生成这些图表的原始数据。
 
 | 专项报告 | 图表 | 原始数据 |
 | --- | --- | --- |
@@ -15,6 +15,7 @@
 | [长连接与优雅下线](reports/LONG_CONNECTION_BENCHMARK.md) | [CPU 与内存](charts/11_long_conn_cpu_memory.png) · [心跳开销](charts/12_heartbeat_cpu_ablation.png) · [迁移延迟](charts/13_graceful_drain_migration_latency.png) · [SIGTERM 与 SIGKILL](charts/14_sigterm_vs_sigkill_recovery.png) | [专项三](../../bench/raw-results/topic3/) |
 | [P2 消费并行度与存储](reports/P2_BENCHMARK_REPORT.md) | [Kafka 多分区](charts/p2_01_kafka_multipartition_ab.png) · [监控开销](charts/p2_02_prometheus_observability_storm.png) · [进退群区间查询](charts/p2_03_multi_rejoin_500k_sql_perf.png) · [本地分片缓存](charts/p2_04_local_sharded_cache_bench.png) | [P2](../../bench/raw-results/p2/) |
 | [P3 推送与可靠性](reports/P3_BENCHMARK_REPORT.md) | [逐项优化对照](charts/p3_01_ab_ablation_3x1000.png) · [多群与阶梯加压](charts/p3_02_multigroup_and_ramp.png) · [10 分钟稳态](charts/p3_03_soak_10min_timeseries.png) · [可靠性与背压](charts/p3_04_reliability_and_backpressure.png) | [P3](../../bench/raw-results/p3/) |
+| [P5 私聊全链路](reports/P5_PRIVATE_BENCHMARK_REPORT.md) | [B01 阶梯与 P5-OPT 整改](charts/p5_01_b01_ramp_and_opt.png) · [A/B 专项收益与混流](charts/p5_02_ab_special_gains.png) · [4.2 万积压隔离与范围刷盘](charts/p5_03_b06_b07_pending_isolation.png) · [30 分钟稳态监控](charts/p5_04_b10_soak_30min.png) | [P5](../../bench/raw-results/p5/) |
 
 ## 设计与历史对照
 

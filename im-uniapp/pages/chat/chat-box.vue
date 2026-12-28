@@ -531,9 +531,9 @@ export default {
 			}
 			// 删除旧消息
 			await chatStore.deleteMessage(this.conversation.key, message);
-			// 重新推送
+			// P4-05 失败重发复用原 localId 以配合服务端幂等去重；仅在历史消息缺失 localId 时生成新 ID
 			const sendMessage = JSON.parse(JSON.stringify(message));
-			sendMessage.localId = this.$nextSnowflakeId();
+			sendMessage.localId = message.localId || this.$nextSnowflakeId();
 			const localMessage = this.buildLocalMessage(sendMessage);
 			await this.insertMessage(localMessage);
 			// 发送

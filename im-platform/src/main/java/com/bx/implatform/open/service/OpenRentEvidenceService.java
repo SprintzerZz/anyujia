@@ -247,7 +247,7 @@ public class OpenRentEvidenceService {
     ) {
         Long landlordId = targetContract.getLandlordId();
         Long targetHouseId = targetContract.getHouseId();
-        batchStore.flushPending();
+        batchStore.flushConversation(tenantId, landlordId);
 
         // Respect tenant's message & session deletions from im_message_deletion
         List<MessageDeletion> deletions = messageDeletionMapper.selectList(

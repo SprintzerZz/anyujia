@@ -1,0 +1,6 @@
+12:13:45.946519 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:13:50.946530 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:13:55.946687 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:14:00.946106 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:14:05.946420 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:14:10.240619 offline-load check failed

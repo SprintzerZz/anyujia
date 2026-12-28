@@ -1,0 +1,7 @@
+12:12:13.061732 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:18.061568 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:23.061470 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:28.061236 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:33.061676 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:38.062252 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:12:39.218101 dual-load check failed: fail=1071 missing=0 excess=0

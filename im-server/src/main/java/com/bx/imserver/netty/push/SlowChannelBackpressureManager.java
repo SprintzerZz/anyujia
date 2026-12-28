@@ -50,7 +50,22 @@ public class SlowChannelBackpressureManager {
         REJECTED_OR_CLOSED
     }
 
-    public record RecoverableIdentity(long groupId, long seqNo) {
+    public record RecoverableIdentity(long groupId, long seqNo, long peerUserId) {
+        public RecoverableIdentity(long groupId, long seqNo) {
+            this(groupId, seqNo, 0L);
+        }
+
+        public static RecoverableIdentity forPrivate(long peerUserId, long seqNo) {
+            return new RecoverableIdentity(0L, seqNo, peerUserId);
+        }
+
+        public boolean isPrivate() {
+            return peerUserId > 0 && groupId <= 0;
+        }
+
+        public boolean isValid() {
+            return seqNo > 0 && (groupId > 0 || peerUserId > 0);
+        }
     }
 
     public record PendingFrame(Object outbound,
@@ -167,8 +182,8 @@ public class SlowChannelBackpressureManager {
             return WriteDecision.BUFFERED;
         }
 
-        // 3. 仅当消息具备可补拉身份 (groupId, seqNo) 且开启降级时，允许降级为补拉并登记最高尾序号
-        if (properties.isAllowDegradeToSync() && recoverable != null && recoverable.groupId() > 0 && recoverable.seqNo() > 0) {
+        // 3. 仅当消息具备可补拉身份 (groupId/peerUserId, seqNo) 且开启降级时，允许降级为补拉并登记最高尾序号
+        if (properties.isAllowDegradeToSync() && recoverable != null && recoverable.isValid()) {
             degradePendingAndCurrent(state, recoverable);
             return WriteDecision.DEGRADED_TO_SYNC;
         }
@@ -201,7 +216,8 @@ public class SlowChannelBackpressureManager {
             return;
         }
         drainBufferedFrames(channel, state);
-        if (channel.isWritable() && state.pendingFrames.isEmpty() && !state.pendingSyncTailByGroup.isEmpty()) {
+        if (channel.isWritable() && state.pendingFrames.isEmpty()
+                && (!state.pendingSyncTailByGroup.isEmpty() || !state.pendingSyncTailByPrivate.isEmpty())) {
             sendSyncHint(channel, state);
         }
     }
@@ -220,6 +236,7 @@ public class SlowChannelBackpressureManager {
         markWritableIfNeeded(state);
         releaseAllBuffered(state, true);
         state.pendingSyncTailByGroup.clear();
+        state.pendingSyncTailByPrivate.clear();
     }
 
     /**
@@ -244,6 +261,73 @@ public class SlowChannelBackpressureManager {
                 return new RecoverableIdentity(gid, seq);
             }
             return null;
+        }
+        return null;
+    }
+
+    /**
+     * P4-11 从私聊消息 payload 中提取可补拉身份 {@code (peerUserId, seqNo)}：
+     * <ul>
+     *     <li>严格仅允许已持久化类型（0~7 常规消息/业务卡片、10 撤回、20/21 提示、40/41 通话记录）且携带 id > 0 & seqNo > 0；</li>
+     *     <li>WebRTC 实时信令（100~299）、已读/回执（11/12）、好友控制消息（80~84）等绝不返回可补拉身份，严禁静默降级；</li>
+     *     <li>根据当前接收终端所属 userId 正确计算对端 peerUserId（兼容发送方多端同步场景）。</li>
+     * </ul>
+     */
+    public static RecoverableIdentity extractPrivateRecoverableIdentity(Object data, Long receiverUserId) {
+        if (data == null || receiverUserId == null) {
+            return null;
+        }
+        Long id = null;
+        Long seq = null;
+        Long sendId = null;
+        Long recvId = null;
+        Integer type = null;
+        if (data instanceof JSONObject json) {
+            id = json.getLong("id");
+            seq = json.getLong("seqNo");
+            sendId = json.getLong("sendId");
+            recvId = json.getLong("recvId");
+            type = json.getInteger("type");
+        } else if (data instanceof Map<?, ?> map) {
+            id = asPositiveLong(map.get("id"));
+            seq = asPositiveLong(map.get("seqNo"));
+            sendId = asPositiveLong(map.get("sendId"));
+            recvId = asPositiveLong(map.get("recvId"));
+            Long typeL = asNonNegativeLong(map.get("type"));
+            type = typeL == null ? null : typeL.intValue();
+        }
+        if (id == null || id <= 0 || seq == null || seq <= 0 || sendId == null || recvId == null) {
+            return null;
+        }
+        if (!isRecoverablePrivateType(type)) {
+            return null;
+        }
+        long peerUserId = receiverUserId.equals(sendId) ? recvId : sendId;
+        if (peerUserId <= 0) {
+            return null;
+        }
+        return RecoverableIdentity.forPrivate(peerUserId, seq);
+    }
+
+    private static boolean isRecoverablePrivateType(Integer type) {
+        if (type == null) {
+            return false;
+        }
+        return (type >= 0 && type <= 7) || type == 10 || type == 20 || type == 21 || type == 40 || type == 41;
+    }
+
+    private static Long asNonNegativeLong(Object v) {
+        if (v instanceof Number n) {
+            long l = n.longValue();
+            return l >= 0 ? l : null;
+        }
+        if (v instanceof String s && !s.isBlank()) {
+            try {
+                long l = Long.parseLong(s.trim());
+                return l >= 0 ? l : null;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
         }
         return null;
     }
@@ -333,6 +417,15 @@ public class SlowChannelBackpressureManager {
     }
 
     private void recordDegradedTail(ChannelBackpressureState state, RecoverableIdentity id) {
+        if (id.isPrivate()) {
+            if (state.pendingSyncTailByPrivate.size() >= 128
+                    && !state.pendingSyncTailByPrivate.containsKey(id.peerUserId())) {
+                Long oldestKey = state.pendingSyncTailByPrivate.keySet().iterator().next();
+                state.pendingSyncTailByPrivate.remove(oldestKey);
+            }
+            state.pendingSyncTailByPrivate.merge(id.peerUserId(), id.seqNo(), Math::max);
+            return;
+        }
         if (state.pendingSyncTailByGroup.size() >= 128
                 && !state.pendingSyncTailByGroup.containsKey(id.groupId())) {
             // 有界保护：保留最新群尾提示
@@ -343,11 +436,15 @@ public class SlowChannelBackpressureManager {
     }
 
     private void sendSyncHint(Channel channel, ChannelBackpressureState state) {
-        Map<Long, Long> snapshot = new LinkedHashMap<>(state.pendingSyncTailByGroup);
+        Map<Long, Long> groupSnapshot = state.pendingSyncTailByGroup.isEmpty()
+                ? null : new LinkedHashMap<>(state.pendingSyncTailByGroup);
+        Map<Long, Long> privateSnapshot = state.pendingSyncTailByPrivate.isEmpty()
+                ? null : new LinkedHashMap<>(state.pendingSyncTailByPrivate);
         state.pendingSyncTailByGroup.clear();
+        state.pendingSyncTailByPrivate.clear();
         IMSendInfo<IMSyncHintInfo> hint = new IMSendInfo<>();
         hint.setCmd(IMCmdType.SYNC_HINT.code());
-        hint.setData(new IMSyncHintInfo(snapshot));
+        hint.setData(new IMSyncHintInfo(groupSnapshot, privateSnapshot));
         ChannelFlushCoalescer.clearPendingState(channel);
         channel.writeAndFlush(hint);
         if (metrics != null) {
@@ -358,6 +455,7 @@ public class SlowChannelBackpressureManager {
     private void closeAbnormalSlowChannel(Channel channel, ChannelBackpressureState state, IMUserInfo receiver) {
         releaseAllBuffered(state, true);
         state.pendingSyncTailByGroup.clear();
+        state.pendingSyncTailByPrivate.clear();
         markWritableIfNeeded(state);
         if (metrics != null) {
             metrics.recordBackpressureClosed();
@@ -406,6 +504,7 @@ public class SlowChannelBackpressureManager {
     static final class ChannelBackpressureState {
         final ArrayDeque<PendingFrame> pendingFrames = new ArrayDeque<>();
         final Map<Long, Long> pendingSyncTailByGroup = new LinkedHashMap<>();
+        final Map<Long, Long> pendingSyncTailByPrivate = new LinkedHashMap<>();
         long bufferedBytes;
         long unwritableSinceMs;
     }

@@ -66,6 +66,35 @@ export const useChatStore = defineStore('chat', () => {
     conv.isTop = !!conv.isTop;
   };
 
+  // P1-04 & P1-R08：按账号 + 含会话类型的 convKey + 消息 ID 隔离已撤回墓碑，防私聊/群聊同 ID 误覆盖及切换账号污染
+  const recalledMessageTips = new Map<string, string>();
+  const buildRecalledTipKey = (convKey: string, messageId: number, accountId?: string | number) => {
+    if (!convKey || !messageId || messageId <= 0) return '';
+    const uid = accountId != null && accountId !== '' ? String(accountId) : String(useUserStore().userInfo?.id ?? '');
+    return `${uid}:${convKey}:${Number(messageId)}`;
+  };
+  const recordRecalledTip = (convKey: string, messageId: number, tip: string, accountId?: string | number) => {
+    const key = buildRecalledTipKey(convKey, messageId, accountId);
+    if (!key) return;
+    if (recalledMessageTips.size >= 2000 && !recalledMessageTips.has(key)) {
+      const oldest = recalledMessageTips.keys().next().value;
+      if (oldest !== undefined) {
+        recalledMessageTips.delete(oldest);
+      }
+    }
+    recalledMessageTips.set(key, tip || '');
+  };
+  const applyRecalledTipIfPresent = (m: ChatMessage, convKey: string, accountId?: string | number) => {
+    const key = buildRecalledTipKey(convKey, Number(m.id || 0), accountId);
+    if (key && recalledMessageTips.has(key)) {
+      m.type = MESSAGE_TYPE.TIP_TEXT;
+      m.content = recalledMessageTips.get(key) || '';
+      m.status = MESSAGE_STATUS.RECALL;
+      return true;
+    }
+    return false;
+  };
+
   const findIdx = (convKey: string) => {
     for (const idx in conversations.value) {
       if (conversations.value[Number(idx)].key == convKey) {
@@ -459,6 +488,7 @@ export const useChatStore = defineStore('chat', () => {
           // 忽略异常撤回载荷，指令本身仍入库以保持 seqNo 连续
         }
         if (recallMessageId > 0) {
+          recordRecalledTip(convKey, recallMessageId, recallMessageTip, userId);
           let recalled: ChatMessage | undefined = batchById.get(recallMessageId);
           if (!recalled) {
             recalled = await getDB().findMessageById(recallMessageId, convKey);
@@ -502,6 +532,11 @@ export const useChatStore = defineStore('chat', () => {
         }
         persistMessages.push(m);
         continue;
+      }
+
+      // P1-04 & P1-R08：在途原消息若在撤回指令之后到达，按账号+会话键+消息 ID 拦截并用撤回提示覆盖
+      if (m.id) {
+        applyRecalledTipIfPresent(m, convKey, userId);
       }
 
       // 数据库层二次去重（防止老数据/重启边界导致同一 id 重复入库或重复累加未读）
@@ -1192,6 +1227,7 @@ export const useChatStore = defineStore('chat', () => {
   const clear = () => {
     coordinator.clearAll();
     historySkipRangeMap.clear();
+    recalledMessageTips.clear();
     activeConversation.value = undefined;
     conversations.value = [];
     conversationMap.value.clear();

@@ -5,6 +5,7 @@ import com.bx.imclient.IMClient;
 import com.bx.imcommon.enums.IMTerminalType;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
+import com.bx.imcommon.util.RouteKeyUtil;
 import com.bx.implatform.entity.PrivateMessage;
 import com.bx.implatform.enums.MessageStatus;
 import com.bx.implatform.enums.MessageType;
@@ -55,6 +56,7 @@ public class RentMessageSender {
         sendMessage.setRecvId(recvId);
         sendMessage.setSendToSelf(true);
         sendMessage.setSendResult(true);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(sendId, recvId));
         sendMessage.setData(vo);
         imClient.sendPrivateMessage(sendMessage);
         return vo;

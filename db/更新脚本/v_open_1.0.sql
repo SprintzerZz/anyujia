@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS `open_webhook_outbox` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     `event_id`      VARCHAR(64)  NOT NULL,
     `client_id`     VARCHAR(64)  NOT NULL,
+    `conv_key`      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '会话/聚合保序键',
     `user_id`       BIGINT       NOT NULL,
     `event_type`    VARCHAR(48)  NOT NULL,
     `payload_json`  TEXT         NOT NULL,
@@ -64,7 +65,8 @@ CREATE TABLE IF NOT EXISTS `open_webhook_outbox` (
     `updated_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY `uk_open_webhook_event` (`event_id`),
     KEY `idx_open_webhook_pending` (`status`, `next_retry_at`, `id`),
-    KEY `idx_open_webhook_lease` (`status`, `lease_until`, `id`)
+    KEY `idx_open_webhook_lease` (`status`, `lease_until`, `id`),
+    KEY `idx_open_webhook_client_conv_status` (`client_id`, `conv_key`, `status`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开放平台签名 Webhook Outbox';
 
 -- 默认开发客户端（Personal Agent）

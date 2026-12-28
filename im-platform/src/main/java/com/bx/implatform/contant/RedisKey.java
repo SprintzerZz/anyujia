@@ -8,6 +8,52 @@ public final class RedisKey {
     public static final String IM_LOCK_PRIVATE_MESSAGE_BATCH = "im:lock:message:private:batch";
     public static final String IM_PRIVATE_MESSAGE_ID_COUNTER = "im:message:private:id:counter";
     public static final String IM_LOCK_PRIVATE_MESSAGE_ID_INIT = "im:lock:message:private:id:init";
+    /** P4-04 私聊消息发送幂等映射（key = im:message:private:idemp:{convKey}:{sendId}:{localId}） */
+    public static final String IM_PRIVATE_MESSAGE_IDEMPOTENCY = "im:message:private:idemp";
+    /** P4-03 私聊按会话方向未落库消息最小 ID 索引前缀（zset: im:message:private:pending:dir:{sendId}:{recvId}） */
+    public static final String IM_PRIVATE_MESSAGE_PENDING_DIR = "im:message:private:pending:dir";
+    /** P4-FIX-03 & P4-FIX3-04 & P4-FIX4-04 私聊待落库消息独立方向/序号元数据、localId 身份索引、回填进度、索引版本、分方向缺口与健康快照 */
+    public static final String IM_PRIVATE_MESSAGE_PENDING_META = "im:message:private:pending:meta";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_LOCAL_ID = "im:message:private:pending:localid";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_BACKFILL_CURSOR = "im:message:private:pending:backfill:cursor";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_BACKFILL_ANOMALIES = "im:message:private:pending:backfill:anomalies";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_INDEX_HEALTH = "im:message:private:pending:index:health";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_INDEX_VERSION = "im:message:private:pending:index:ver";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_DIR_GAPS = "im:message:private:pending:index:dir_gaps";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_STATE = "im:message:private:pending:verify:state";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_DIR_GAPS_STAGING = "im:message:private:pending:verify:dir_gaps:staging";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_UNKNOWN_GAPS_STAGING = "im:message:private:pending:verify:unknown_gaps:staging";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_DIRTY = "im:message:private:pending:verify:dirty";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_DIRTY_SEQ = "im:message:private:pending:verify:dirty:seq";
+    public static final String IM_PRIVATE_MESSAGE_PENDING_VERIFY_EPOCH = "im:message:private:pending:verify:epoch";
+    public static final String IM_LOCK_PRIVATE_MESSAGE_PENDING_HEALTH_CHECK = "im:lock:message:private:pending:health";
+    /** P4-03 私聊毒消息隔离死信（hash: id -> dlqJson）、方向未修复 ID 集合、会话缺口序号集合与 localId 索引 */
+    public static final String IM_PRIVATE_MESSAGE_DLQ = "im:message:private:dlq";
+    public static final String IM_PRIVATE_MESSAGE_DLQ_DIR = "im:message:private:dlq:dir";
+    public static final String IM_PRIVATE_MESSAGE_DLQ_SEQ = "im:message:private:dlq:seq";
+    public static final String IM_PRIVATE_MESSAGE_DLQ_LOCAL_ID = "im:message:private:dlq:localid";
+    /** P4-04/07 私聊待投递任务独立载荷、调度队列、创建时间索引、租约、死信与撤回取消标记（与待落库暂存生命周期严格解耦） */
+    public static final String IM_PRIVATE_DELIVERY_PAYLOAD = "im:message:private:delivery:payload";
+    public static final String IM_PRIVATE_DELIVERY_ZSET = "im:message:private:delivery:zset";
+    public static final String IM_PRIVATE_DELIVERY_CREATED = "im:message:private:delivery:created";
+    public static final String IM_PRIVATE_DELIVERY_LEASE = "im:message:private:delivery:lease";
+    public static final String IM_PRIVATE_DELIVERY_DLQ = "im:message:private:delivery:dlq";
+    public static final String IM_PRIVATE_MESSAGE_RECALLED = "im:message:private:recalled";
+    /** P1-R03 私聊撤回事件待恢复记录（状态更新前写入，确认撤回通知入队/可恢复后清理） */
+    public static final String IM_PRIVATE_RECALL_PENDING = "im:message:private:recall:pending";
+    public static final String IM_PRIVATE_RECALL_PENDING_ZSET = "im:message:private:recall:pending:zset";
+    /** P4-07 & P2-R04 & P4-FIX3-03 & P4-FIX4-03 私聊终端级送达 ACK 独立 V2 等待队列、元数据、近期去重桶、历史确认表、迁移异常表与反向导出元数据 */
+    public static final String IM_DELIVERY_ACK_WAIT_V2 = "im:message:private:ack:wait:v2";
+    public static final String IM_DELIVERY_ACK_META = "im:message:private:ack:meta";
+    public static final String IM_DELIVERY_ACK_RECENT = "im:message:private:ack:recent";
+    public static final String IM_DELIVERY_ACK_ANOMALIES = "im:message:private:ack:v2:anomalies";
+    /** P4-03 & P2-R03 私聊已读待刷库脏方向 Set、跨轮次 HSCAN 回填游标、多实例锁与回执聚合有界调度队列/待确认租约 */
+    public static final String IM_PRIVATE_READED_DIRTY_SET = "im:readed:private:dirty:set";
+    public static final String IM_PRIVATE_READED_DIRTY_BACKFILL_CURSOR = "im:readed:private:dirty:backfill:cursor";
+    public static final String IM_LOCK_PRIVATE_READED_FLUSH = "im:lock:readed:private:flush";
+    public static final String IM_PRIVATE_RECEIPT_PENDING = "im:readed:private:receipt:pending";
+    public static final String IM_PRIVATE_RECEIPT_QUEUE = "im:readed:private:receipt:queue";
+    public static final String IM_PRIVATE_RECEIPT_INFLIGHT = "im:readed:private:receipt:inflight";
 
     /** 等待批量写入的群聊消息内容及顺序索引。 */
     public static final String IM_GROUP_MESSAGE_PENDING = "im:message:group:pending";
@@ -154,16 +200,6 @@ public final class RedisKey {
      */
     public static final String IM_GROUP_MEMBER_MAX_VERSION = "im:group:member:max_version";
 
-
-    /**
-     * 等待客户端送达回执的私聊消息（zset: member=msgId:userId:terminal:attempt, score=超时时间戳）
-     */
-    public static final String IM_DELIVERY_ACK_WAIT = "im:message:private:ack:wait";
-
-    /**
-     * 私聊消息按终端的补推次数
-     */
-    public static final String IM_DELIVERY_ACK_RETRY = "im:message:private:ack:retry";
 
     /**
      * 离线推送幂等标记

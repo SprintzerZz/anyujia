@@ -1,0 +1,48 @@
+{
+  "name": "B06-read-p4500",
+  "rc": 0,
+  "delta": {
+    "dt": 1.845,
+    "redis_cmds_delta": 2318,
+    "mysql_delta": {
+      "Com_insert": 0,
+      "Com_select": 7,
+      "Com_update": 3
+    },
+    "store_pending_before": 4499.0,
+    "store_pending_after": 4519.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "read",
+    "http_latency": {
+      "avg_ms": 2.0472,
+      "count": 20,
+      "max_ms": 3.849,
+      "overflow_count": 0,
+      "p50_ms": 2,
+      "p90_ms": 2.3,
+      "p95_ms": 2.5,
+      "p999_ms": 3.9,
+      "p99_ms": 3.9,
+      "upper_bound_ms": 300000
+    },
+    "messages": 20,
+    "passed": true,
+    "query": {
+      "final_read_id": 2845601,
+      "latency": {
+        "avg_ms": 1.2405,
+        "count": 20,
+        "max_ms": 2.685,
+        "overflow_count": 0,
+        "p50_ms": 1.3,
+        "p90_ms": 1.4,
+        "p95_ms": 1.5,
+        "p999_ms": 2.7,
+        "p99_ms": 2.7,
+        "upper_bound_ms": 300000
+      }
+    }
+  }
+}

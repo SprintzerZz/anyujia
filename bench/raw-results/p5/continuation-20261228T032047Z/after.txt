@@ -1,0 +1,10 @@
+2026-12-28T03:29:12Z
+im_private_ack_pending_count{application="im-platform"} 0.0
+im_private_delivery_pending_count{application="im-platform"} 0.0
+im_private_store_pending_count{application="im-platform"} 0.0
+im_private_ack_pending_count{application="im-platform"} 0.0
+im_private_delivery_pending_count{application="im-platform"} 0.0
+im_private_store_pending_count{application="im-platform"} 0.0
+               total        used        free      shared  buff/cache   available
+Mem:           15483       11822         199           2        3806        3661
+Swap:           1987           0        1987

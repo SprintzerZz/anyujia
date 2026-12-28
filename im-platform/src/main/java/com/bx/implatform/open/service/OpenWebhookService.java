@@ -7,9 +7,9 @@ import com.bx.implatform.open.config.OpenPlatformProperties;
 import com.bx.implatform.open.entity.OpenOAuthClient;
 import com.bx.implatform.open.entity.OpenOAuthToken;
 import com.bx.implatform.open.entity.OpenWebhookOutbox;
+import com.bx.implatform.mapper.OpenWebhookOutboxMapper;
 import com.bx.implatform.open.mapper.OpenOAuthClientMapper;
 import com.bx.implatform.open.mapper.OpenOAuthTokenMapper;
-import com.bx.implatform.open.mapper.OpenWebhookOutboxMapper;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -180,6 +180,7 @@ public class OpenWebhookService {
             OpenWebhookOutbox outbox = new OpenWebhookOutbox();
             outbox.setEventId(eventId);
             outbox.setClientId(clientId);
+            outbox.setConvKey("");
             outbox.setUserId(tenantUserId);
             outbox.setEventType(eventType);
             outbox.setPayloadJson(JSON.toJSONString(body));
@@ -219,6 +220,8 @@ public class OpenWebhookService {
             new LambdaQueryWrapper<OpenWebhookOutbox>()
                 .eq(OpenWebhookOutbox::getStatus, OpenWebhookOutbox.STATUS_PENDING)
                 .le(OpenWebhookOutbox::getNextRetryAt, now)
+                // P4-06 隔离内部 IM 事件（client_id 以 internal: 开头），防止外部 Webhook 轮询误抢并 markDead
+                .notLikeRight(OpenWebhookOutbox::getClientId, "internal:")
                 .orderByAsc(OpenWebhookOutbox::getId)
                 .last("LIMIT 50")
         );

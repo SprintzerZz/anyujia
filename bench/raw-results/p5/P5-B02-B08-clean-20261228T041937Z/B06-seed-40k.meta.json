@@ -1,0 +1,16 @@
+{
+  "name": "B06-seed-40k",
+  "rc": 0,
+  "delta": {
+    "dt": 33.273,
+    "redis_cmds_delta": 2953230,
+    "mysql_delta": {
+      "Com_insert": 0,
+      "Com_select": 37715,
+      "Com_update": 981
+    },
+    "store_pending_before": 4519.0,
+    "store_pending_after": 42018.0,
+    "prom_delta": {}
+  }
+}

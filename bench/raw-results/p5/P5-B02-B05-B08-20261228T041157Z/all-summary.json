@@ -1,0 +1,673 @@
+[
+  {
+    "name": "B02-dual-same-verify",
+    "rc": 0,
+    "delta": {
+      "dt": 4.511,
+      "redis_cmds_delta": 11256,
+      "mysql_delta": {
+        "Com_insert": 25,
+        "Com_select": 18,
+        "Com_update": 64
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-same",
+      "deliveries": [
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 0,
+          "retried": 0,
+          "terminal": 0,
+          "user": 901
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 1,
+          "user": 901
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 0,
+          "user": 902
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 1,
+          "user": 902
+        }
+      ],
+      "http_latency": {
+        "avg_ms": 12.500933333333332,
+        "count": 30,
+        "max_ms": 15.432,
+        "overflow_count": 0,
+        "p50_ms": 12.4,
+        "p90_ms": 12.9,
+        "p95_ms": 13.3,
+        "p999_ms": 15.5,
+        "p99_ms": 15.5,
+        "upper_bound_ms": 300000
+      },
+      "messages": 30,
+      "passed": true
+    }
+  },
+  {
+    "name": "B02-dual-cross-verify",
+    "rc": 0,
+    "delta": {
+      "dt": 4.525,
+      "redis_cmds_delta": 11245,
+      "mysql_delta": {
+        "Com_insert": 25,
+        "Com_select": 22,
+        "Com_update": 69
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-cross",
+      "deliveries": [
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 0,
+          "retried": 0,
+          "terminal": 0,
+          "user": 903
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 1,
+          "user": 903
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 0,
+          "user": 904
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 30,
+          "retried": 0,
+          "terminal": 1,
+          "user": 904
+        }
+      ],
+      "http_latency": {
+        "avg_ms": 12.442466666666666,
+        "count": 30,
+        "max_ms": 13.65,
+        "overflow_count": 0,
+        "p50_ms": 12.4,
+        "p90_ms": 12.7,
+        "p95_ms": 12.8,
+        "p999_ms": 13.7,
+        "p99_ms": 13.7,
+        "upper_bound_ms": 300000
+      },
+      "messages": 30,
+      "passed": true
+    }
+  },
+  {
+    "name": "B02-dual-load-same",
+    "rc": 1,
+    "delta": {
+      "dt": 31.42,
+      "redis_cmds_delta": 568029,
+      "mysql_delta": {
+        "Com_insert": 252,
+        "Com_select": 515,
+        "Com_update": 4362
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-load",
+      "cross": false,
+      "excess": 0,
+      "http_latency": {
+        "avg_ms": 6.732614922984597,
+        "count": 4999,
+        "max_ms": 13.809,
+        "overflow_count": 0,
+        "p50_ms": 3.2,
+        "p90_ms": 12.2,
+        "p95_ms": 12.5,
+        "p999_ms": 13.5,
+        "p99_ms": 12.8,
+        "upper_bound_ms": 300000
+      },
+      "missing": 0,
+      "pairs": 50,
+      "passed": false,
+      "r0_recv": 3928,
+      "r1_recv": 3928,
+      "s0_recv": 0,
+      "s1_recv": 3928,
+      "send_fail": 1071,
+      "send_ok": 3928,
+      "send_qps": 157.07337164498185,
+      "send_seconds": 25.007421429
+    }
+  },
+  {
+    "name": "B02-dual-load-cross",
+    "rc": 1,
+    "delta": {
+      "dt": 31.41,
+      "redis_cmds_delta": 574580,
+      "mysql_delta": {
+        "Com_insert": 229,
+        "Com_select": 461,
+        "Com_update": 4934
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "dual-load",
+      "cross": true,
+      "excess": 0,
+      "http_latency": {
+        "avg_ms": 6.734867573514703,
+        "count": 4999,
+        "max_ms": 14.741,
+        "overflow_count": 0,
+        "p50_ms": 3.2,
+        "p90_ms": 12.3,
+        "p95_ms": 12.6,
+        "p999_ms": 13.6,
+        "p99_ms": 13,
+        "upper_bound_ms": 300000
+      },
+      "missing": 0,
+      "pairs": 50,
+      "passed": false,
+      "r0_recv": 3925,
+      "r1_recv": 3925,
+      "s0_recv": 0,
+      "s1_recv": 3925,
+      "send_fail": 1074,
+      "send_ok": 3925,
+      "send_qps": 156.94998361868036,
+      "send_seconds": 25.00796693
+    }
+  },
+  {
+    "name": "B03-offline-0pct",
+    "rc": 1,
+    "delta": {
+      "dt": 29.334,
+      "redis_cmds_delta": 481296,
+      "mysql_delta": {
+        "Com_insert": 237,
+        "Com_select": 319,
+        "Com_update": 3254
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 6.616333466693339,
+        "count": 4999,
+        "max_ms": 14.159,
+        "overflow_count": 0,
+        "p50_ms": 3.1,
+        "p90_ms": 12.2,
+        "p95_ms": 12.4,
+        "p999_ms": 13.5,
+        "p99_ms": 12.9,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 0,
+      "offline_pulled": 0,
+      "offline_sent": 0,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 3928,
+      "pairs": 50,
+      "passed": false,
+      "pull_latency": {
+        "count": 0,
+        "overflow_count": 0,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 1071,
+      "send_ok": 3928,
+      "send_qps": 157.07289361302048,
+      "send_seconds": 25.007497536
+    }
+  },
+  {
+    "name": "B03-offline-50pct",
+    "rc": 1,
+    "delta": {
+      "dt": 29.551,
+      "redis_cmds_delta": 448729,
+      "mysql_delta": {
+        "Com_insert": 213,
+        "Com_select": 370,
+        "Com_update": 1811
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 4.539044808961792,
+        "count": 4999,
+        "max_ms": 13.691,
+        "overflow_count": 0,
+        "p50_ms": 1.6,
+        "p90_ms": 12,
+        "p95_ms": 12.2,
+        "p999_ms": 13,
+        "p99_ms": 12.7,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 50,
+      "offline_pulled": 1979,
+      "offline_sent": 1979,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 1967,
+      "pairs": 50,
+      "passed": false,
+      "pull_latency": {
+        "avg_ms": 9.014520000000001,
+        "count": 25,
+        "max_ms": 27.648,
+        "overflow_count": 0,
+        "p50_ms": 7.6,
+        "p90_ms": 9.2,
+        "p95_ms": 23,
+        "p999_ms": 27.7,
+        "p99_ms": 27.7,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 1053,
+      "send_ok": 3946,
+      "send_qps": 157.79488061153438,
+      "send_seconds": 25.007148424
+    }
+  },
+  {
+    "name": "B03-offline-100pct",
+    "rc": 1,
+    "delta": {
+      "dt": 29.708,
+      "redis_cmds_delta": 408183,
+      "mysql_delta": {
+        "Com_insert": 210,
+        "Com_select": 415,
+        "Com_update": 80
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "offline-load",
+      "http_latency": {
+        "avg_ms": 1.300858171634327,
+        "count": 4999,
+        "max_ms": 2.754,
+        "overflow_count": 0,
+        "p50_ms": 1.4,
+        "p90_ms": 1.7,
+        "p95_ms": 1.8,
+        "p999_ms": 2.5,
+        "p99_ms": 2,
+        "upper_bound_ms": 300000
+      },
+      "offline_missing": 0,
+      "offline_pct": 100,
+      "offline_pulled": 3909,
+      "offline_sent": 3909,
+      "online_excess": 0,
+      "online_missing": 0,
+      "online_sent": 0,
+      "pairs": 50,
+      "passed": false,
+      "pull_latency": {
+        "avg_ms": 5.8548,
+        "count": 50,
+        "max_ms": 9.093,
+        "overflow_count": 0,
+        "p50_ms": 5.5,
+        "p90_ms": 7.5,
+        "p95_ms": 8.3,
+        "p999_ms": 9.1,
+        "p99_ms": 9.1,
+        "upper_bound_ms": 300000
+      },
+      "send_fail": 1090,
+      "send_ok": 3909,
+      "send_qps": 156.3546699568598,
+      "send_seconds": 25.000852236
+    }
+  },
+  {
+    "name": "B04-ack-delay",
+    "rc": 0,
+    "delta": {
+      "dt": 27.425,
+      "redis_cmds_delta": 41944,
+      "mysql_delta": {
+        "Com_insert": 20,
+        "Com_select": 72,
+        "Com_update": 88
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "ack-delay",
+      "deliveries": [
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 0,
+          "retried": 0,
+          "terminal": 0,
+          "user": 905
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 20,
+          "retried": 0,
+          "terminal": 1,
+          "user": 905
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 20,
+          "retried": 0,
+          "terminal": 0,
+          "user": 906
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 40,
+          "retried": 20,
+          "terminal": 1,
+          "user": 906
+        }
+      ],
+      "http_latency": {
+        "avg_ms": 12.6957,
+        "count": 20,
+        "max_ms": 13.98,
+        "overflow_count": 0,
+        "p50_ms": 12.7,
+        "p90_ms": 13.1,
+        "p95_ms": 13.1,
+        "p999_ms": 14,
+        "p99_ms": 14,
+        "upper_bound_ms": 300000
+      },
+      "messages": 20,
+      "passed": true
+    }
+  },
+  {
+    "name": "B04-ack-drop",
+    "rc": 0,
+    "delta": {
+      "dt": 57.431,
+      "redis_cmds_delta": 82798,
+      "mysql_delta": {
+        "Com_insert": 20,
+        "Com_select": 142,
+        "Com_update": 83
+      },
+      "prom_delta": {}
+    },
+    "result": {
+      "case": "ack-drop",
+      "deliveries": [
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 0,
+          "retried": 0,
+          "terminal": 0,
+          "user": 907
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 20,
+          "retried": 0,
+          "terminal": 1,
+          "user": 907
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 20,
+          "retried": 0,
+          "terminal": 0,
+          "user": 908
+        },
+        {
+          "above_expected": 0,
+          "below_expected": 0,
+          "failed_ack": 0,
+          "read_failed": false,
+          "received": 60,
+          "retried": 20,
+          "terminal": 1,
+          "user": 908
+        }
+      ],
+      "http_latency": {
+        "avg_ms": 12.713799999999999,
+        "count": 20,
+        "max_ms": 13.676,
+        "overflow_count": 0,
+        "p50_ms": 12.7,
+        "p90_ms": 13,
+        "p95_ms": 13,
+        "p999_ms": 13.7,
+        "p99_ms": 13.7,
+        "upper_bound_ms": 300000
+      },
+      "messages": 20,
+      "passed": true
+    }
+  },
+  {
+    "name": "B05-read-20ms",
+    "rc": 1,
+    "delta": {
+      "dt": 0.9,
+      "redis_cmds_delta": 5028,
+      "mysql_delta": {
+        "Com_insert": 7,
+        "Com_select": 2,
+        "Com_update": 0
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B05-read-80ms",
+    "rc": 1,
+    "delta": {
+      "dt": 2.705,
+      "redis_cmds_delta": 6225,
+      "mysql_delta": {
+        "Com_insert": 26,
+        "Com_select": 10,
+        "Com_update": 4
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B05-read-200ms",
+    "rc": 1,
+    "delta": {
+      "dt": 6.335,
+      "redis_cmds_delta": 12637,
+      "mysql_delta": {
+        "Com_insert": 30,
+        "Com_select": 14,
+        "Com_update": 6
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-login-c10",
+    "rc": 0,
+    "delta": {
+      "dt": 20.34,
+      "redis_cmds_delta": 32295,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 2586,
+        "Com_update": 20
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-login-c50",
+    "rc": 0,
+    "delta": {
+      "dt": 20.436,
+      "redis_cmds_delta": 32186,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 2716,
+        "Com_update": 21
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-login-c100",
+    "rc": 0,
+    "delta": {
+      "dt": 20.63,
+      "redis_cmds_delta": 32188,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 2746,
+        "Com_update": 20
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-pull-c10",
+    "rc": 0,
+    "delta": {
+      "dt": 20.281,
+      "redis_cmds_delta": 76638,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 23362,
+        "Com_update": 23
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-pull-c50",
+    "rc": 0,
+    "delta": {
+      "dt": 20.365,
+      "redis_cmds_delta": 77877,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 24635,
+        "Com_update": 20
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-pull-c100",
+    "rc": 0,
+    "delta": {
+      "dt": 20.439,
+      "redis_cmds_delta": 76576,
+      "mysql_delta": {
+        "Com_insert": 0,
+        "Com_select": 24391,
+        "Com_update": 20
+      },
+      "prom_delta": {}
+    }
+  },
+  {
+    "name": "B08-login-pull-chain",
+    "rc": 1,
+    "delta": {
+      "dt": 0.309,
+      "redis_cmds_delta": 2659,
+      "mysql_delta": {
+        "Com_insert": 2,
+        "Com_select": 2,
+        "Com_update": 0
+      },
+      "prom_delta": {}
+    }
+  }
+]

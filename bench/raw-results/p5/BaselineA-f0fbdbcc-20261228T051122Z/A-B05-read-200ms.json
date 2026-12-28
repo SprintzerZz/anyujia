@@ -1,0 +1,41 @@
+{
+  "name": "B05-read-200ms",
+  "rc": 0,
+  "dt": 11.408,
+  "redis_cmds_delta": 9465,
+  "mysql_upd_delta": 38,
+  "out": "{\"case\":\"read\",\"http_latency\":{\"avg_ms\":1.86984,\"count\":25,\"max_ms\":2.553,\"overflow_count\":0,\"p50_ms\":1.9,\"p90_ms\":2.1,\"p95_ms\":2.1,\"p999_ms\":2.6,\"p99_ms\":2.6,\"upper_bound_ms\":300000},\"messages\":25,\"passed\":true,\"query\":{\"final_read_id\":656041,\"latency\":{\"avg_ms\":1.75024,\"count\":25,\"max_ms\":3.583,\"overflow_count\":0,\"p50_ms\":1.7,\"p90_ms\":2,\"p95_ms\":2,\"p999_ms\":3.6,\"p99_ms\":3.6,\"upper_bound_ms\":300000}}}\n",
+  "err": "13:26:42.764412 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:26:47.763943 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n",
+  "result": {
+    "case": "read",
+    "http_latency": {
+      "avg_ms": 1.86984,
+      "count": 25,
+      "max_ms": 2.553,
+      "overflow_count": 0,
+      "p50_ms": 1.9,
+      "p90_ms": 2.1,
+      "p95_ms": 2.1,
+      "p999_ms": 2.6,
+      "p99_ms": 2.6,
+      "upper_bound_ms": 300000
+    },
+    "messages": 25,
+    "passed": true,
+    "query": {
+      "final_read_id": 656041,
+      "latency": {
+        "avg_ms": 1.75024,
+        "count": 25,
+        "max_ms": 3.583,
+        "overflow_count": 0,
+        "p50_ms": 1.7,
+        "p90_ms": 2,
+        "p95_ms": 2,
+        "p999_ms": 3.6,
+        "p99_ms": 3.6,
+        "upper_bound_ms": 300000
+      }
+    }
+  }
+}

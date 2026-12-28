@@ -48,6 +48,7 @@ create table `im_private_message`
     `ref_house_id` bigint      default null comment '关联房源id(可选,用于同一房东多套房聊天上下文隔离)',
     key            `idx_conv_key_seq_no`(`conv_key`,`seq_no`),
     key            `idx_conv_ref_house`(`conv_key`,`ref_house_id`,`seq_no`),
+    key            `idx_private_conv_send_local`(`conv_key`,`send_id`,`local_id`),
     key            `idx_send_recv_id` (`send_id`, `recv_id`,`id`),
     key         `idx_recv_id_id` (`recv_id`, `id`),
     key         `idx_send_id_id` (`send_id`, `id`),
@@ -188,3 +189,26 @@ create table `im_group_member_interval`
     key `idx_group_user_join` (`group_id`, `user_id`, `join_time`),
     key `idx_user_group` (`user_id`, `group_id`)
 ) engine = innodb charset = utf8mb4 comment '群成员多次进退群可见时间区间';
+
+create table if not exists `open_webhook_outbox`
+(
+    `id`            bigint       not null auto_increment primary key,
+    `event_id`      varchar(64)  not null,
+    `client_id`     varchar(64)  not null,
+    `conv_key`      varchar(64)  not null default '' comment '会话/聚合保序键',
+    `user_id`       bigint       not null,
+    `event_type`    varchar(48)  not null,
+    `payload_json`  text         not null,
+    `status`        tinyint      not null default 0 comment '0待发 1已发 2失败死信 3投递中',
+    `retry_count`   int          not null default 0,
+    `next_retry_at` datetime     not null default current_timestamp,
+    `claim_token`   varchar(64)  not null default '' comment '多实例抢占令牌',
+    `lease_until`   datetime     default null comment '投递租约截止时间',
+    `last_error`    varchar(512) default '',
+    `created_time`  datetime     not null default current_timestamp,
+    `updated_time`  datetime     not null default current_timestamp on update current_timestamp,
+    unique key `uk_open_webhook_event` (`event_id`),
+    key `idx_open_webhook_pending` (`status`, `next_retry_at`, `id`),
+    key `idx_open_webhook_lease` (`status`, `lease_until`, `id`),
+    key `idx_open_webhook_client_conv_status` (`client_id`, `conv_key`, `status`, `id`)
+) engine = innodb charset = utf8mb4 comment '事务 Outbox（供内部业务事件与开放平台签名 Webhook 共用）';

@@ -20,6 +20,35 @@ import useGroupStore from './groupStore.js';
 // 非响应式运行态：避免 Vue Proxy 包装 Map/Promise/Timer
 const historySkipRangeMap = new Map();
 let coordinatorInstance = null;
+// P1-04 & P1-R08：按账号 + 含会话类型的 convKey + 消息 ID 隔离已撤回墓碑，防私聊/群聊同 ID 误覆盖及切换账号污染
+const recalledMessageTips = new Map();
+function buildRecalledTipKey(convKey, messageId, accountId) {
+	if (!convKey || !messageId || Number(messageId) <= 0) return '';
+	const uid = accountId != null && accountId !== '' ? String(accountId) : '';
+	return `${uid}:${convKey}:${Number(messageId)}`;
+}
+function recordRecalledTip(convKey, messageId, tip, accountId) {
+	const key = buildRecalledTipKey(convKey, messageId, accountId);
+	if (!key) return;
+	if (recalledMessageTips.size >= 2000 && !recalledMessageTips.has(key)) {
+		const oldest = recalledMessageTips.keys().next().value;
+		if (oldest !== undefined) {
+			recalledMessageTips.delete(oldest);
+		}
+	}
+	recalledMessageTips.set(key, tip || '');
+}
+function applyRecalledTipIfPresent(m, convKey, accountId) {
+	const key = buildRecalledTipKey(convKey, Number(m && m.id ? m.id : 0), accountId);
+	if (key && recalledMessageTips.has(key)) {
+		m.type = MESSAGE_TYPE.TIP_TEXT;
+		m.content = recalledMessageTips.get(key) || '';
+		m.status = MESSAGE_STATUS.RECALL;
+		return true;
+	}
+	return false;
+}
+
 let onCommittedAudioHook = null;
 
 function ensureCoordinator(store) {
@@ -409,6 +438,7 @@ export default defineStore('chatStore', {
 						// 忽略异常载荷，撤回指令本身入库保持 seqNo 连续
 					}
 					if (recallMessageId > 0) {
+						recordRecalledTip(convKey, recallMessageId, recallMessageTip, userId);
 						let recalled = batchById.get(recallMessageId);
 						if (!recalled) {
 							recalled = await getDB().findMessageById(convKey, recallMessageId);
@@ -446,6 +476,11 @@ export default defineStore('chatStore', {
 					}
 					persistMessages.push(toRaw(m));
 					continue;
+				}
+
+				// P1-04 & P1-R08：在途原消息若在撤回指令之后到达，按账号+会话键+消息 ID 拦截并用撤回提示覆盖
+				if (m.id) {
+					applyRecalledTipIfPresent(m, convKey, userId);
 				}
 
 				if (m.id && m.id > 0) {
@@ -1110,6 +1145,7 @@ export default defineStore('chatStore', {
 				coordinatorInstance.clearAll();
 			}
 			historySkipRangeMap.clear();
+			recalledMessageTips.clear();
 			this.activeConversation = null;
 			this.conversations = [];
 			this.conversationMap.clear();

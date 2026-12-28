@@ -138,7 +138,7 @@ class MessageSyncFlowTest {
         chatDel.setMessageId(1001L);
 
         when(privateBatchStore.getSeqValue("im:message:private:max_seq:1_2")).thenReturn(103L);
-        when(privateBatchStore.hasPending()).thenReturn(false);
+        when(privateBatchStore.hasPendingForConv(2L, 1L)).thenReturn(false);
         when(messageDeletionService.findByChatIdAndType(2L, ChatType.PRIVATE.getCode(), 1L))
                 .thenReturn(List.of(chatDel));
         doReturn(List.of(m101, m102, m103)).when(privateService).list(any(Wrapper.class));
@@ -152,7 +152,7 @@ class MessageSyncFlowTest {
         MessageSyncVO<PrivateMessageVO> vo = privateService.syncMessages(dto);
 
         verify(rateLimiter).checkMessageSync(2L);
-        verify(privateBatchStore, never()).flushPending();
+        verify(privateBatchStore, never()).flushConversation(2L, 1L);
         assertTrue(vo.getConfirmed());
         assertFalse(vo.getHasMore());
         assertEquals(103L, vo.getServerMaxSeqNo());
@@ -169,7 +169,7 @@ class MessageSyncFlowTest {
         PrivateMessage m102 = privateMsg(1002L, 102L, 1L, 2L, now);
 
         when(privateBatchStore.getSeqValue("im:message:private:max_seq:1_2")).thenReturn(102L);
-        when(privateBatchStore.hasPending()).thenReturn(true);
+        when(privateBatchStore.hasPendingForConv(2L, 1L)).thenReturn(true, false);
         when(messageDeletionService.findByChatIdAndType(2L, ChatType.PRIVATE.getCode(), 1L))
                 .thenReturn(List.of());
         doReturn(List.of(m102))
@@ -184,7 +184,7 @@ class MessageSyncFlowTest {
 
         MessageSyncVO<PrivateMessageVO> vo = privateService.syncMessages(dto);
 
-        verify(privateBatchStore, times(1)).flushPending();
+        verify(privateBatchStore, times(1)).flushConversation(2L, 1L);
         assertTrue(vo.getConfirmed());
         assertEquals(2, vo.getMessages().size());
         assertEquals(101L, vo.getMessages().get(0).getSeqNo());
@@ -197,8 +197,8 @@ class MessageSyncFlowTest {
         PrivateMessage m102 = privateMsg(1002L, 102L, 1L, 2L, now);
 
         when(privateBatchStore.getSeqValue("im:message:private:max_seq:1_2")).thenReturn(102L);
-        when(privateBatchStore.hasPending()).thenReturn(true);
-        doThrow(new RuntimeException("redis/mysql busy")).when(privateBatchStore).flushPending();
+        when(privateBatchStore.hasPendingForConv(2L, 1L)).thenReturn(true);
+        doThrow(new RuntimeException("redis/mysql busy")).when(privateBatchStore).flushConversation(2L, 1L);
         when(messageDeletionService.findByChatIdAndType(2L, ChatType.PRIVATE.getCode(), 1L))
                 .thenReturn(List.of());
         doReturn(List.of(m102)).when(privateService).list(any(Wrapper.class));
@@ -224,7 +224,7 @@ class MessageSyncFlowTest {
         PrivateMessage m52 = privateMsg(2052L, 52L, 1L, 2L, now);
 
         when(privateBatchStore.getSeqValue("im:message:private:max_seq:1_2")).thenReturn(52L);
-        when(privateBatchStore.hasPending()).thenReturn(false);
+        when(privateBatchStore.hasPendingForConv(2L, 1L)).thenReturn(false);
         when(messageDeletionService.findByChatIdAndType(2L, ChatType.PRIVATE.getCode(), 1L))
                 .thenReturn(List.of());
         doReturn(m51).when(privateService).getOne(any(Wrapper.class));

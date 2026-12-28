@@ -1,0 +1,56 @@
+{
+  "name": "B03-offline-100pct-100p",
+  "rc": 0,
+  "delta": {
+    "dt": 29.827,
+    "redis_cmds_delta": 494105,
+    "mysql_delta": {
+      "Com_insert": 256,
+      "Com_select": 761,
+      "Com_update": 130
+    },
+    "store_pending_before": 0.0,
+    "store_pending_after": 0.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "offline-load",
+    "http_latency": {
+      "avg_ms": 1.3689269853970794,
+      "count": 4999,
+      "max_ms": 3.557,
+      "overflow_count": 0,
+      "p50_ms": 1.4,
+      "p90_ms": 1.6,
+      "p95_ms": 1.7,
+      "p999_ms": 2.4,
+      "p99_ms": 2,
+      "upper_bound_ms": 300000
+    },
+    "offline_missing": 0,
+    "offline_pct": 100,
+    "offline_pulled": 4999,
+    "offline_sent": 4999,
+    "online_excess": 0,
+    "online_missing": 0,
+    "online_sent": 0,
+    "pairs": 100,
+    "passed": true,
+    "pull_latency": {
+      "avg_ms": 4.91868,
+      "count": 100,
+      "max_ms": 40.51,
+      "overflow_count": 0,
+      "p50_ms": 4.5,
+      "p90_ms": 5.3,
+      "p95_ms": 5.9,
+      "p999_ms": 40.6,
+      "p99_ms": 7,
+      "upper_bound_ms": 300000
+    },
+    "send_fail": 0,
+    "send_ok": 4999,
+    "send_qps": 199.95404898359047,
+    "send_seconds": 25.000744048
+  }
+}

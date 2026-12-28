@@ -298,6 +298,8 @@ class GroupPushOptimizationTest {
             dispatcher.dispatch(m2, targets, e2, true, cb);
 
             assertTrue(allWritten.await(5, TimeUnit.SECONDS));
+            // 成功回调可能在 writeSingleTarget 内同步执行，等当前分片释放预算并出队。
+            sharedLoop.submit(() -> {}).get(5, TimeUnit.SECONDS);
             for (List<String> seq : receivedByTarget) {
                 assertEquals(2, seq.size());
                 assertTrue(seq.get(0).contains("\"M1\""));

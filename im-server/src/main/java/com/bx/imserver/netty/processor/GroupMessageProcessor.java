@@ -231,15 +231,13 @@ public class GroupMessageProcessor extends AbstractMessageProcessor<IMRecvInfo> 
         if (mode == PushResultMode.FAILURE_ONLY && sendCode == IMSendCode.SUCCESS) {
             return;
         }
-        EXECUTOR.execute(() -> {
-            IMBatchSendResult<Object> result = new IMBatchSendResult<>();
-            result.setSender(recvInfo.getSender());
-            result.setReceivers(receivers);
-            result.setCode(sendCode.code());
-            result.setData(recvInfo.getData());
-            String key = StrUtil.join(":", IMRedisKey.IM_RESULT_GROUP_QUEUE, recvInfo.getServiceName());
-            mqPublisher.sendAsync(key, result);
-        });
+        IMBatchSendResult<Object> result = new IMBatchSendResult<>();
+        result.setSender(recvInfo.getSender());
+        result.setReceivers(receivers);
+        result.setCode(sendCode.code());
+        result.setData(recvInfo.getData());
+        String key = StrUtil.join(":", IMRedisKey.IM_RESULT_GROUP_QUEUE, recvInfo.getServiceName());
+        mqPublisher.sendAsync(key, result);
     }
 
     /**

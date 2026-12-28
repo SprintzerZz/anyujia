@@ -13,6 +13,7 @@ import com.bx.imcommon.mq.RedisMQTemplate;
 import com.bx.imcommon.mq.MQPublisher;
 import com.bx.imcommon.util.JwtUtil;
 import com.bx.imserver.constant.ChannelAttrKey;
+import com.bx.imserver.netty.ConnectionRoutingScript;
 import com.bx.imserver.netty.IMServerGroup;
 import com.bx.imserver.netty.UserChannelCtxMap;
 import io.netty.channel.ChannelFutureListener;
@@ -20,12 +21,13 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.AttributeKey;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Component
@@ -35,8 +37,19 @@ public class LoginProcessor extends AbstractMessageProcessor<IMLoginInfo> {
     private final RedisMQTemplate redisMQTemplate;
     private final MQPublisher mqPublisher;
 
+    @Autowired(required = false)
+    private StringRedisTemplate stringRedisTemplate;
+
     @Value("${jwt.accessToken.secret}")
     private String accessTokenSecret;
+
+    void setStringRedisTemplate(StringRedisTemplate stringRedisTemplate) {
+        this.stringRedisTemplate = stringRedisTemplate;
+    }
+
+    void setAccessTokenSecret(String accessTokenSecret) {
+        this.accessTokenSecret = accessTokenSecret;
+    }
 
     @Override
     public void process(ChannelHandlerContext ctx, IMLoginInfo loginInfo) {
@@ -56,65 +69,110 @@ public class LoginProcessor extends AbstractMessageProcessor<IMLoginInfo> {
             return;
         }
         log.info("用户登录，userId:{}", userId);
-        String key = IMRedisKey.userServerIdKey(userId, terminal);
-        Object serverId = redisMQTemplate.opsForValue().get(key);
-        if (!Objects.isNull(serverId)) {
-            // 用户已在线，强制使其下线
-            if (IMServerGroup.serverId.equals(Long.parseLong(serverId.toString()))) {
-                // 两次连的是同一个服务器
-                ChannelHandlerContext context = UserChannelCtxMap.getChannelCtx(userId, terminal);
-                if (context != null && !ctx.channel().id().equals(context.channel().id())) {
-                    AttributeKey<String> devIdAttr = AttributeKey.valueOf(ChannelAttrKey.DEVICE_ID);
-                    String devId = context.channel().attr(devIdAttr).get();
-                    if (StrUtil.isEmpty(loginInfo.getDevId()) || !loginInfo.getDevId().equals(devId)) {
-                        // 不允许多地登录,强制下线
+        // P4-FIX3-02(P1-02 & P1-03)：单次 Lua 原子完成代次递增、路由与活跃代次登记及相同 TTL 设置，
+        // 并返回先前路由供踢线判断；禁止分配异常回退本地时间戳，失败直接关闭连接并保持不发 ONLINE 事件。
+        ConnectionRoutingScript.LoginRegisterResult regResult;
+        try {
+            regResult = ConnectionRoutingScript.atomicLoginRegister(
+                    stringRedisTemplate,
+                    redisMQTemplate,
+                    userId,
+                    terminal,
+                    IMServerGroup.serverId,
+                    ctx.channel().id().asShortText(),
+                    IMConstant.ONLINE_TIMEOUT_SECOND
+            );
+        } catch (Exception e) {
+            log.error("原子登记连接路由与代次失败，关闭连接, userId:{}, terminal:{}", userId, terminal, e);
+            clearChannelAttrs(ctx);
+            ctx.channel().close();
+            return;
+        }
+        if (regResult == null || StrUtil.isBlank(regResult.connGen())) {
+            log.error("原子登记连接路由与代次返回空结果，关闭连接, userId:{}, terminal:{}", userId, terminal);
+            clearChannelAttrs(ctx);
+            ctx.channel().close();
+            return;
+        }
+        String connGen = regResult.connGen();
+        long connSeq = ConnectionRoutingScript.parseV3Seq(connGen);
+
+        // 先写入 Channel 属性，再按单调序号条件安装至本地映射，防止同网关并发登录时旧序号覆盖新连接
+        AttributeKey<Long> userIdAttr = AttributeKey.valueOf(ChannelAttrKey.USER_ID);
+        AttributeKey<Integer> terminalAttr = AttributeKey.valueOf(ChannelAttrKey.TERMINAL_TYPE);
+        AttributeKey<String> devIdAttr = AttributeKey.valueOf(ChannelAttrKey.DEVICE_ID);
+        AttributeKey<String> connGenAttr = AttributeKey.valueOf(ChannelAttrKey.CONN_GEN);
+        AttributeKey<Long> heartBeatAttr = AttributeKey.valueOf(ChannelAttrKey.HEARTBEAT_TIMES);
+        ctx.channel().attr(userIdAttr).set(userId);
+        ctx.channel().attr(terminalAttr).set(terminal);
+        ctx.channel().attr(devIdAttr).set(loginInfo.getDevId());
+        ctx.channel().attr(connGenAttr).set(connGen);
+        ctx.channel().attr(heartBeatAttr).set(0L);
+
+        UserChannelCtxMap.PutResult putResult =
+                UserChannelCtxMap.putChannelCtxIfNewer(userId, terminal, ctx, connSeq);
+        if (!putResult.installed()) {
+            log.info("并发登录已被更新连接取代，关闭较旧连接, userId:{}, terminal:{}, connGen:{}",
+                    userId, terminal, connGen);
+            clearChannelAttrs(ctx);
+            ctx.channel().close();
+            return;
+        }
+
+        // 依据原子登记返回的先前路由处理互踢
+        Long prevServerId = regResult.prevServerId();
+        if (prevServerId != null) {
+            if (IMServerGroup.serverId.equals(prevServerId)) {
+                ChannelHandlerContext prevCtx = putResult.replaced();
+                if (prevCtx != null && !ctx.channel().id().equals(prevCtx.channel().id())) {
+                    String prevDevId = prevCtx.channel().attr(devIdAttr).get();
+                    if (StrUtil.isEmpty(loginInfo.getDevId()) || !loginInfo.getDevId().equals(prevDevId)) {
                         IMForceLogoutData data = new IMForceLogoutData();
                         data.setType(IMForceLogoutType.KICKED.code());
                         IMSendInfo<IMForceLogoutData> sendInfo = new IMSendInfo<>();
                         sendInfo.setCmd(IMCmdType.FORCE_LOGOUT.code());
                         sendInfo.setData(data);
-                        context.channel().writeAndFlush(sendInfo).addListener(ChannelFutureListener.CLOSE);
+                        prevCtx.channel().writeAndFlush(sendInfo).addListener(ChannelFutureListener.CLOSE);
                         log.info("异地登录，强制下线,userId:{},终端:{}", userId, terminal);
                     }
                 }
             } else {
-                // 连的是不同的服务器，投递下线命令到上次连的服务器
-                IMForceLogoutInfo logoutInfo = new IMForceLogoutInfo();
-                logoutInfo.setUserId(userId);
-                logoutInfo.setTerminal(terminal);
-                logoutInfo.setDevId(loginInfo.getDevId());
-                logoutInfo.setType(IMForceLogoutType.KICKED.code());
-                String queueKey = StrUtil.join(":", IMRedisKey.IM_USER_FORCE_LOGOUT_QUEUE, serverId);
-                mqPublisher.sendAsync(queueKey, logoutInfo);
+                String prevConnGen = regResult.prevConnGen();
+                if (StrUtil.isBlank(prevConnGen)) {
+                    log.warn("跨网关互踢缺少旧连接代次 prevConnGen，跳过发送踢线以防误踢新连接, userId:{}, terminal:{}, prevServerId:{}",
+                            userId, terminal, prevServerId);
+                } else {
+                    IMForceLogoutInfo logoutInfo = new IMForceLogoutInfo();
+                    logoutInfo.setUserId(userId);
+                    logoutInfo.setTerminal(terminal);
+                    logoutInfo.setDevId(loginInfo.getDevId());
+                    logoutInfo.setType(IMForceLogoutType.KICKED.code());
+                    logoutInfo.setTargetConnGen(prevConnGen);
+                    logoutInfo.setAdminCommand(Boolean.FALSE);
+                    String queueKey = StrUtil.join(":", IMRedisKey.IM_USER_FORCE_LOGOUT_QUEUE, prevServerId);
+                    mqPublisher.sendAsync(queueKey, logoutInfo);
+                }
             }
         }
-        // 绑定用户和channel
-        UserChannelCtxMap.addChannelCtx(userId, terminal, ctx);
-        // 设置用户id属性
-        AttributeKey<Long> userIdAttr = AttributeKey.valueOf(ChannelAttrKey.USER_ID);
-        ctx.channel().attr(userIdAttr).set(userId);
-        // 设置用户终端类型
-        AttributeKey<Integer> terminalAttr = AttributeKey.valueOf(ChannelAttrKey.TERMINAL_TYPE);
-        ctx.channel().attr(terminalAttr).set(terminal);
-        // 设置用户设备id
-        AttributeKey<String> devIdAttr = AttributeKey.valueOf(ChannelAttrKey.DEVICE_ID);
-        ctx.channel().attr(devIdAttr).set(loginInfo.getDevId());
-        // 初始化心跳次数
-        AttributeKey<Long> heartBeatAttr = AttributeKey.valueOf(ChannelAttrKey.HEARTBEAT_TIMES);
-        ctx.channel().attr(heartBeatAttr).set(0L);
-        // 在redis上记录每个user的channelId，超时无心跳则自动过期
-        redisMQTemplate.opsForValue().set(key, IMServerGroup.serverId, IMConstant.ONLINE_TIMEOUT_SECOND, TimeUnit.SECONDS);
         // 推送用户上线事件给业务层
         IMUserEvent event = new IMUserEvent();
         event.setEventType(IMEventType.ONLINE.code());
         event.setUserInfo(new IMUserInfo(userId, terminal));
-        key = IMRedisKey.IM_USER_EVENT_QUEUE;
+        String eventQueue = IMRedisKey.IM_USER_EVENT_QUEUE;
         // 以用户 ID 为 key，保证同一用户的上下线事件落在同一分区、顺序不乱
-        mqPublisher.sendAsync(key, userId.toString(), event);
+        mqPublisher.sendAsync(eventQueue, userId.toString(), event);
         // 响应ws
         IMSendInfo<Object> sendInfo = new IMSendInfo<>();
         sendInfo.setCmd(IMCmdType.LOGIN.code());
         ctx.channel().writeAndFlush(sendInfo);
+    }
+
+    private static void clearChannelAttrs(ChannelHandlerContext ctx) {
+        ctx.channel().attr(AttributeKey.<Long>valueOf(ChannelAttrKey.USER_ID)).set(null);
+        ctx.channel().attr(AttributeKey.<Integer>valueOf(ChannelAttrKey.TERMINAL_TYPE)).set(null);
+        ctx.channel().attr(AttributeKey.<String>valueOf(ChannelAttrKey.DEVICE_ID)).set(null);
+        ctx.channel().attr(AttributeKey.<String>valueOf(ChannelAttrKey.CONN_GEN)).set(null);
+        ctx.channel().attr(AttributeKey.<Long>valueOf(ChannelAttrKey.HEARTBEAT_TIMES)).set(null);
     }
 
     @Override

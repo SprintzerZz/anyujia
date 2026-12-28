@@ -1,0 +1,14 @@
+{
+  "name": "B08-login-pull-chain",
+  "rc": 1,
+  "delta": {
+    "dt": 0.309,
+    "redis_cmds_delta": 2659,
+    "mysql_delta": {
+      "Com_insert": 2,
+      "Com_select": 2,
+      "Com_update": 0
+    },
+    "prom_delta": {}
+  }
+}

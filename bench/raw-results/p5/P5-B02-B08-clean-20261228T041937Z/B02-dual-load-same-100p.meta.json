@@ -1,0 +1,44 @@
+{
+  "name": "B02-dual-load-same-100p",
+  "rc": 0,
+  "delta": {
+    "dt": 31.615,
+    "redis_cmds_delta": 695054,
+    "mysql_delta": {
+      "Com_insert": 293,
+      "Com_select": 913,
+      "Com_update": 5443
+    },
+    "store_pending_before": 0.0,
+    "store_pending_after": 0.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "dual-load",
+    "cross": false,
+    "excess": 0,
+    "http_latency": {
+      "avg_ms": 8.07888897779556,
+      "count": 4999,
+      "max_ms": 16.768,
+      "overflow_count": 0,
+      "p50_ms": 11.6,
+      "p90_ms": 12.2,
+      "p95_ms": 12.4,
+      "p999_ms": 13.5,
+      "p99_ms": 12.8,
+      "upper_bound_ms": 300000
+    },
+    "missing": 0,
+    "pairs": 100,
+    "passed": true,
+    "r0_recv": 4999,
+    "r1_recv": 4999,
+    "s0_recv": 0,
+    "s1_recv": 4999,
+    "send_fail": 0,
+    "send_ok": 4999,
+    "send_qps": 199.9023221510054,
+    "send_seconds": 25.007213254
+  }
+}

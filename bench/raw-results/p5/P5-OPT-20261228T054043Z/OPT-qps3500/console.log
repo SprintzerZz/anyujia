@@ -1,0 +1,172 @@
+13:54:13.446470 conn=2500 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+13:54:16.445627 connect done: ok=4000 fail=0 in 8.0s (500/s)
+13:54:18.446211 mixed mode: total_conn=4000 active_senders=4000 (ratio=1.00) hold=3m0s qps=3500.0 churn=0.0/s
+13:54:18.446446 conn=4000 fail=0 closed=0 hb=363/363 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+13:54:23.446412 conn=4000 fail=0 closed=0 hb=1309/1309 | send=17430 (3486/s) fail=0 | recvP=17430 (3486/s) recvG=0 (0/s) ack=16710
+13:54:28.446889 conn=4000 fail=0 closed=0 hb=2252/2252 | send=34948 (3504/s) fail=0 | recvP=34948 (3504/s) recvG=0 (0/s) ack=34445
+13:54:33.446602 conn=4000 fail=0 closed=0 hb=3194/3194 | send=52424 (3495/s) fail=0 | recvP=52424 (3495/s) recvG=0 (0/s) ack=51735
+13:54:38.446909 conn=4000 fail=0 closed=0 hb=4131/4131 | send=69954 (3506/s) fail=0 | recvP=69954 (3506/s) recvG=0 (0/s) ack=69488
+13:54:43.446878 conn=4000 fail=0 closed=0 hb=5071/5071 | send=87419 (3493/s) fail=0 | recvP=87419 (3493/s) recvG=0 (0/s) ack=86949
+13:54:48.447267 conn=4000 fail=0 closed=0 hb=6015/6015 | send=104968 (3510/s) fail=0 | recvP=104968 (3510/s) recvG=0 (0/s) ack=104514
+13:54:53.446494 conn=4000 fail=0 closed=0 hb=6956/6956 | send=122448 (3496/s) fail=0 | recvP=122448 (3496/s) recvG=0 (0/s) ack=121722
+13:54:58.446544 conn=4000 fail=0 closed=0 hb=7895/7895 | send=139949 (3500/s) fail=0 | recvP=139949 (3500/s) recvG=0 (0/s) ack=139264
+13:55:03.446437 conn=4000 fail=0 closed=0 hb=8842/8841 | send=157461 (3502/s) fail=0 | recvP=157461 (3502/s) recvG=0 (0/s) ack=156765
+13:55:08.446524 conn=4000 fail=0 closed=0 hb=9783/9783 | send=174867 (3481/s) fail=0 | recvP=174908 (3489/s) recvG=0 (0/s) ack=174399
+13:55:13.446412 conn=4000 fail=0 closed=0 hb=10728/10728 | send=192466 (3520/s) fail=0 | recvP=192466 (3512/s) recvG=0 (0/s) ack=191751
+13:55:18.446527 conn=4000 fail=0 closed=0 hb=11666/11666 | send=209911 (3489/s) fail=0 | recvP=209915 (3490/s) recvG=0 (0/s) ack=209335
+13:55:23.446546 conn=4000 fail=0 closed=0 hb=12610/12610 | send=227126 (3443/s) fail=0 | recvP=227208 (3459/s) recvG=0 (0/s) ack=226574
+13:55:28.446834 conn=4000 fail=0 closed=0 hb=13558/13558 | send=244947 (3564/s) fail=0 | recvP=244947 (3548/s) recvG=0 (0/s) ack=244434
+13:55:33.446427 conn=4000 fail=0 closed=0 hb=14507/14507 | send=262442 (3499/s) fail=0 | recvP=262444 (3499/s) recvG=0 (0/s) ack=261853
+13:55:38.446957 conn=4000 fail=0 closed=0 hb=15452/15451 | send=279915 (3495/s) fail=0 | recvP=279915 (3494/s) recvG=0 (0/s) ack=279460
+13:55:43.446981 conn=4000 fail=0 closed=0 hb=16392/16392 | send=297459 (3509/s) fail=0 | recvP=297461 (3509/s) recvG=0 (0/s) ack=296904
+13:55:48.446529 conn=4000 fail=0 closed=0 hb=17337/17337 | send=314950 (3498/s) fail=0 | recvP=314955 (3499/s) recvG=0 (0/s) ack=314293
+13:55:53.447039 conn=4000 fail=0 closed=0 hb=18284/18284 | send=332458 (3502/s) fail=0 | recvP=332458 (3501/s) recvG=0 (0/s) ack=331921
+13:55:58.446627 conn=4000 fail=0 closed=0 hb=19226/19226 | send=349870 (3482/s) fail=0 | recvP=349887 (3486/s) recvG=0 (0/s) ack=349427
+13:56:03.447421 conn=4000 fail=0 closed=0 hb=20171/20171 | send=367241 (3474/s) fail=0 | recvP=367304 (3483/s) recvG=0 (0/s) ack=366763
+13:56:08.446953 conn=4000 fail=0 closed=0 hb=21116/21116 | send=384924 (3537/s) fail=0 | recvP=384925 (3524/s) recvG=0 (0/s) ack=384443
+13:56:13.446612 conn=4000 fail=0 closed=0 hb=22057/22057 | send=402448 (3505/s) fail=0 | recvP=402448 (3505/s) recvG=0 (0/s) ack=401760
+13:56:18.446715 conn=4000 fail=0 closed=0 hb=23001/23001 | send=419941 (3499/s) fail=0 | recvP=419943 (3499/s) recvG=0 (0/s) ack=419425
+13:56:23.446434 conn=4000 fail=0 closed=0 hb=23940/23940 | send=437443 (3500/s) fail=0 | recvP=437441 (3500/s) recvG=0 (0/s) ack=436844
+13:56:28.446827 conn=4000 fail=0 closed=0 hb=24884/24884 | send=454962 (3504/s) fail=0 | recvP=454962 (3504/s) recvG=0 (0/s) ack=454447
+13:56:33.446721 conn=4000 fail=0 closed=0 hb=25827/25827 | send=472457 (3499/s) fail=0 | recvP=472457 (3499/s) recvG=0 (0/s) ack=471752
+13:56:38.446625 conn=4000 fail=0 closed=0 hb=26771/26770 | send=489954 (3499/s) fail=0 | recvP=489954 (3499/s) recvG=0 (0/s) ack=489257
+13:56:43.446635 conn=4000 fail=0 closed=0 hb=27713/27713 | send=507463 (3502/s) fail=0 | recvP=507463 (3502/s) recvG=0 (0/s) ack=506748
+13:56:48.446484 conn=4000 fail=0 closed=0 hb=28658/28658 | send=524943 (3496/s) fail=0 | recvP=524943 (3496/s) recvG=0 (0/s) ack=524267
+13:56:53.446514 conn=4000 fail=0 closed=0 hb=29600/29600 | send=542461 (3504/s) fail=0 | recvP=542461 (3504/s) recvG=0 (0/s) ack=541734
+13:56:58.446412 conn=4000 fail=0 closed=0 hb=30544/30544 | send=559919 (3492/s) fail=0 | recvP=559914 (3491/s) recvG=0 (0/s) ack=559384
+13:57:03.446428 conn=4000 fail=0 closed=0 hb=31486/31486 | send=577408 (3498/s) fail=0 | recvP=577431 (3503/s) recvG=0 (0/s) ack=576869
+13:57:08.446419 conn=4000 fail=0 closed=0 hb=32428/32428 | send=594952 (3509/s) fail=0 | recvP=594949 (3504/s) recvG=0 (0/s) ack=594355
+13:57:13.446402 conn=4000 fail=0 closed=0 hb=33389/33389 | send=612342 (3478/s) fail=0 | recvP=612359 (3482/s) recvG=0 (0/s) ack=611715
+13:57:18.446748 conn=4000 fail=0 closed=0 hb=34355/34354 | send=629828 (3497/s) fail=0 | recvP=629841 (3496/s) recvG=0 (0/s) ack=629180
+13:57:23.446498 conn=4000 fail=0 closed=0 hb=35308/35308 | send=629999 (34/s) fail=0 | recvP=629999 (32/s) recvG=0 (0/s) ack=629999
+13:57:28.447285 conn=4000 fail=0 closed=0 hb=36261/36261 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:33.446530 conn=4000 fail=0 closed=0 hb=37214/37214 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:38.447084 conn=4000 fail=0 closed=0 hb=38167/38167 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:43.446423 conn=4000 fail=0 closed=0 hb=39119/39119 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:48.446696 conn=4000 fail=0 closed=0 hb=40072/40072 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:53.446430 conn=4000 fail=0 closed=0 hb=41024/41024 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+13:57:58.446559 conn=4000 fail=0 closed=0 hb=41977/41977 | send=629999 (0/s) fail=0 | recvP=629999 (0/s) recvG=0 (0/s) ack=629999
+{
+  "ack_sent": 629999,
+  "active_ratio": 1,
+  "active_senders": 4000,
+  "args": [
+    "-mode",
+    "mixed",
+    "-http",
+    "http://172.27.0.15:8080",
+    "-ws",
+    "ws://172.27.0.15:8878/im,ws://172.27.0.15:8888/im",
+    "-secret",
+    "[redacted]",
+    "-from",
+    "10001",
+    "-to",
+    "14000",
+    "-ring",
+    "4000",
+    "-friends",
+    "50",
+    "-active-ratio",
+    "1",
+    "-churn-rate",
+    "0",
+    "-rate",
+    "500",
+    "-msgsize",
+    "128",
+    "-qps",
+    "3500",
+    "-hold",
+    "180s",
+    "-drain",
+    "20s",
+    "-settle",
+    "40s",
+    "-ack=true",
+    "-label",
+    "P5-OPT-qps3500",
+    "-out",
+    "out/P5-OPT-qps3500-20261228T054043Z/summary.jsonl",
+    "-private-trace",
+    "out/P5-OPT-qps3500-20261228T054043Z/private-trace.jsonl"
+  ],
+  "churn_triggered": 0,
+  "conn_closed": 0,
+  "conn_fail": 0,
+  "conn_ok": 4000,
+  "connect_latency": {
+    "avg_ms": 0.7474815,
+    "count": 4000,
+    "max_ms": 7.37,
+    "overflow_count": 0,
+    "p50_ms": 0.7,
+    "p90_ms": 0.9,
+    "p95_ms": 1,
+    "p999_ms": 6.5,
+    "p99_ms": 1.5,
+    "upper_bound_ms": 300000
+  },
+  "connect_seconds": 7.999232851,
+  "deliver_rate": 3499.3491429220517,
+  "drain_seconds": 2.6e-7,
+  "e2e_latency": {
+    "avg_ms": 23.284761772637736,
+    "count": 629999,
+    "max_ms": 141.907,
+    "overflow_count": 0,
+    "p50_ms": 18.8,
+    "p90_ms": 40.4,
+    "p95_ms": 57.2,
+    "p999_ms": 126.9,
+    "p99_ms": 102.9,
+    "upper_bound_ms": 300000
+  },
+  "errors": {},
+  "expected": 629999,
+  "hb_pong": 41984,
+  "hb_sent": 41984,
+  "hb_success_rate": 1,
+  "http_latency": {
+    "avg_ms": 25.597387584742197,
+    "count": 629999,
+    "max_ms": 169.456,
+    "overflow_count": 0,
+    "p50_ms": 20.3,
+    "p90_ms": 45.1,
+    "p95_ms": 65.4,
+    "p999_ms": 153.8,
+    "p99_ms": 124.1,
+    "upper_bound_ms": 300000
+  },
+  "label": "P5-OPT-qps3500",
+  "loss": 0,
+  "mode": "mixed",
+  "reconnect_fail": 0,
+  "reconnect_ok": 0,
+  "recv_group": 0,
+  "recv_private": 629999,
+  "send_fail": 0,
+  "send_fail_rate": 0,
+  "send_ok": 629999,
+  "send_qps": 3499.349147975735,
+  "send_rate_limited": 0,
+  "send_reject_rate": 0,
+  "send_seconds": 180.033192848,
+  "send_timeout": 0,
+  "send_total_attempts": 629999,
+  "sync_hints_recv": 0,
+  "time": "2026-12-28T13:57:58+08:00",
+  "unreceived_count": 0,
+  "upstream_dist": {
+    "127.0.0.1:18888": 315000,
+    "127.0.0.1:18898": 314999
+  },
+  "warmup_recv_group": 0,
+  "warmup_recv_private": 0,
+  "warmup_send_ok": 0,
+  "ws_url_dist": {
+    "ws://172.27.0.15:8878/im": 2000,
+    "ws://172.27.0.15:8888/im": 2000
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "accepted": 2519786,
+  "received": 2522791,
+  "matched_unique": 2519786,
+  "distinct_sender_local_ids": 2519786,
+  "duplicate_acceptances": 0,
+  "missing": 0,
+  "unexpected_unique_receipts": 213,
+  "duplicate_receipts": 2792,
+  "out_of_order_unique_receipts": 6,
+  "summary_matches_trace": true
+}

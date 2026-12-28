@@ -44,6 +44,16 @@ public enum IMTerminalType {
         return Arrays.stream(values()).map(IMTerminalType::code).collect(Collectors.toList());
     }
 
+    /**
+     * 仅返回有效客户端终端编码（排除 {@link #UNKNOW}），避免路由 MGET 查询无效的 -1 键。
+     */
+    public static List<Integer> validCodes() {
+        return Arrays.stream(values())
+                .filter(type -> type != UNKNOW)
+                .map(IMTerminalType::code)
+                .collect(Collectors.toList());
+    }
+
     public Integer code() {
         return this.code;
     }

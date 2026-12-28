@@ -363,6 +363,25 @@ public class GroupMessageBatchStore {
         }
     }
 
+    /**
+     * P4-02 原子条件更新暂存副本状态：仅当暂存消息存在且当前状态不等于 {@code targetStatus} 时更新并返回 true。
+     */
+    public boolean updatePendingStatusIfNot(Long id, Integer targetStatus) {
+        RLock lock = redisson.getLock(RedisKey.IM_LOCK_GROUP_MESSAGE_BATCH);
+        lock.lock();
+        try {
+            GroupMessage message = findPending(id);
+            if (message == null || targetStatus.equals(message.getStatus())) {
+                return false;
+            }
+            message.setStatus(targetStatus);
+            redis.opsForHash().put(RedisKey.IM_GROUP_MESSAGE_PENDING, id.toString(), JSON.toJSONString(message));
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     @Scheduled(fixedDelay = 100)
     public void flush() {
         if (BenchRuntimeConfig.FAULT_ENABLED && BenchRuntimeConfig.holdBatchFlush) {

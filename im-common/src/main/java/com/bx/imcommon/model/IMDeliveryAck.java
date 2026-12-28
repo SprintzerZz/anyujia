@@ -25,4 +25,14 @@ public class IMDeliveryAck {
      */
     private List<Long> ids;
 
+    /**
+     * P4-07 连接代次（来自网关 Channel 属性，旧连接无感知，用于防止被踢旧连接迟到回执误清理新连接任务）
+     */
+    private String connGen;
+
+    /**
+     * P4-07 设备标识（来自网关 Channel 属性，可选）
+     */
+    private String deviceId;
+
 }

@@ -1,0 +1,41 @@
+{
+  "name": "B06-read-p4500",
+  "rc": 0,
+  "dt": 1.843,
+  "redis_cmds_delta": 1442,
+  "mysql_upd_delta": 0,
+  "out": "{\"case\":\"read\",\"http_latency\":{\"avg_ms\":1.43045,\"count\":20,\"max_ms\":2.392,\"overflow_count\":0,\"p50_ms\":1.4,\"p90_ms\":1.8,\"p95_ms\":1.8,\"p999_ms\":2.4,\"p99_ms\":2.4,\"upper_bound_ms\":300000},\"messages\":20,\"passed\":true,\"query\":{\"final_read_id\":660600,\"latency\":{\"avg_ms\":1.3468,\"count\":20,\"max_ms\":2.752,\"overflow_count\":0,\"p50_ms\":1.3,\"p90_ms\":1.7,\"p95_ms\":1.8,\"p999_ms\":2.8,\"p99_ms\":2.8,\"upper_bound_ms\":300000}}}\n",
+  "err": "",
+  "result": {
+    "case": "read",
+    "http_latency": {
+      "avg_ms": 1.43045,
+      "count": 20,
+      "max_ms": 2.392,
+      "overflow_count": 0,
+      "p50_ms": 1.4,
+      "p90_ms": 1.8,
+      "p95_ms": 1.8,
+      "p999_ms": 2.4,
+      "p99_ms": 2.4,
+      "upper_bound_ms": 300000
+    },
+    "messages": 20,
+    "passed": true,
+    "query": {
+      "final_read_id": 660600,
+      "latency": {
+        "avg_ms": 1.3468,
+        "count": 20,
+        "max_ms": 2.752,
+        "overflow_count": 0,
+        "p50_ms": 1.3,
+        "p90_ms": 1.7,
+        "p95_ms": 1.8,
+        "p999_ms": 2.8,
+        "p99_ms": 2.8,
+        "upper_bound_ms": 300000
+      }
+    }
+  }
+}

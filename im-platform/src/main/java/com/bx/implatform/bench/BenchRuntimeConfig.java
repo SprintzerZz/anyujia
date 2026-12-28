@@ -27,6 +27,8 @@ public class BenchRuntimeConfig {
     // 场景1：发号后、发 Kafka 前的随机延迟注入
     public static volatile double sendDelayRatio = 0.0;
     public static volatile int sendDelayMaxMs = 0;
+    // P4 故障注入：Kafka Broker 确认后、待投递任务清理前的可控停顿（供外部 kill -9 验证故障 ②）
+    public static volatile int holdBeforeDeliveryCleanupMs = 0;
 
     // 场景5：异步落库一致性与可控同步点
     public static volatile boolean holdBatchFlush = false;
@@ -90,6 +92,17 @@ public class BenchRuntimeConfig {
         }
     }
 
+    public static void maybeDelayBeforeDeliveryCleanup() {
+        if (!FAULT_ENABLED || holdBeforeDeliveryCleanupMs <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(holdBeforeDeliveryCleanupMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     public static void recordSyncArrival() {
         if (!FAULT_ENABLED) return;
         syncRequestsTotal.incrementAndGet();
@@ -143,6 +156,7 @@ public class BenchRuntimeConfig {
     public static void resetFaults() {
         sendDelayRatio = 0.0;
         sendDelayMaxMs = 0;
+        holdBeforeDeliveryCleanupMs = 0;
         holdBatchFlush = false;
         holdFlushBeforeInsertMs = 0;
         holdFlushBeforeAckMs = 0;

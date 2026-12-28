@@ -1,0 +1,37 @@
+{
+  "name": "B02-dual-same",
+  "rc": 0,
+  "dt": 31.593,
+  "redis_cmds_delta": 288373,
+  "mysql_upd_delta": 6381,
+  "out": "{\"case\":\"dual-load\",\"cross\":false,\"excess\":0,\"http_latency\":{\"avg_ms\":16.814191638327667,\"count\":4999,\"max_ms\":23.694,\"overflow_count\":0,\"p50_ms\":16.8,\"p90_ms\":21.1,\"p95_ms\":21.6,\"p999_ms\":23.3,\"p99_ms\":22.4,\"upper_bound_ms\":300000},\"missing\":0,\"pairs\":100,\"passed\":true,\"r0_recv\":4999,\"r1_recv\":4999,\"s0_recv\":0,\"s1_recv\":4999,\"send_fail\":0,\"send_ok\":4999,\"send_qps\":199.86261964871326,\"send_seconds\":25.012180911}\n",
+  "err": "13:24:36.279221 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:24:41.279687 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:24:46.279029 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:24:51.279622 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:24:56.279081 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:25:01.279612 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n",
+  "result": {
+    "case": "dual-load",
+    "cross": false,
+    "excess": 0,
+    "http_latency": {
+      "avg_ms": 16.814191638327667,
+      "count": 4999,
+      "max_ms": 23.694,
+      "overflow_count": 0,
+      "p50_ms": 16.8,
+      "p90_ms": 21.1,
+      "p95_ms": 21.6,
+      "p999_ms": 23.3,
+      "p99_ms": 22.4,
+      "upper_bound_ms": 300000
+    },
+    "missing": 0,
+    "pairs": 100,
+    "passed": true,
+    "r0_recv": 4999,
+    "r1_recv": 4999,
+    "s0_recv": 0,
+    "s1_recv": 4999,
+    "send_fail": 0,
+    "send_ok": 4999,
+    "send_qps": 199.86261964871326,
+    "send_seconds": 25.012180911
+  }
+}

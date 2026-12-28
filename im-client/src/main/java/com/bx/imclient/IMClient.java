@@ -2,6 +2,7 @@ package com.bx.imclient;
 
 import com.bx.imclient.sender.GroupDispatchReport;
 import com.bx.imclient.sender.IMSender;
+import com.bx.imclient.sender.PrivateDispatchReport;
 import com.bx.imcommon.enums.IMTerminalType;
 import com.bx.imcommon.model.IMBatchPrivateMessage;
 import com.bx.imcommon.model.IMGroupMessage;
@@ -89,6 +90,25 @@ public class IMClient {
      */
     public<T> void sendPrivateMessage(IMPrivateMessage<T> message){
         imSender.sendPrivateMessage(message);
+    }
+
+    /**
+     * P4-04 / P4-06 按网关节点及多端同步独立发送私聊消息并返回投递明细。
+     */
+    public <T> PrivateDispatchReport sendPrivateMessageWithReport(IMPrivateMessage<T> message) {
+        return imSender.sendPrivateMessageWithReport(message);
+    }
+
+    /**
+     * P4-04 / P4-06 针对待补偿终端重新查询在线网关并投递（离线 App 自动回调离线推送）。
+     */
+    public <T> PrivateDispatchReport sendPrivateTargetsWithReport(IMUserInfo sender,
+                                                                  List<IMUserInfo> recvTargets,
+                                                                  List<IMUserInfo> selfTargets,
+                                                                  Boolean sendResult,
+                                                                  T data,
+                                                                  String routeKey) {
+        return imSender.sendPrivateTargetsWithReport(sender, recvTargets, selfTargets, sendResult, data, routeKey);
     }
 
 

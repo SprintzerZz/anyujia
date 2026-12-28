@@ -1,0 +1,73 @@
+{
+  "name": "B04-ack-drop",
+  "rc": 0,
+  "delta": {
+    "dt": 57.431,
+    "redis_cmds_delta": 82798,
+    "mysql_delta": {
+      "Com_insert": 20,
+      "Com_select": 142,
+      "Com_update": 83
+    },
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "ack-drop",
+    "deliveries": [
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 0,
+        "retried": 0,
+        "terminal": 0,
+        "user": 907
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 20,
+        "retried": 0,
+        "terminal": 1,
+        "user": 907
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 20,
+        "retried": 0,
+        "terminal": 0,
+        "user": 908
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 60,
+        "retried": 20,
+        "terminal": 1,
+        "user": 908
+      }
+    ],
+    "http_latency": {
+      "avg_ms": 12.713799999999999,
+      "count": 20,
+      "max_ms": 13.676,
+      "overflow_count": 0,
+      "p50_ms": 12.7,
+      "p90_ms": 13,
+      "p95_ms": 13,
+      "p999_ms": 13.7,
+      "p99_ms": 13.7,
+      "upper_bound_ms": 300000
+    },
+    "messages": 20,
+    "passed": true
+  }
+}

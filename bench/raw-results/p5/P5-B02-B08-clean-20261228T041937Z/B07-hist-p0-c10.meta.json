@@ -1,0 +1,39 @@
+{
+  "name": "B07-hist-p0-c10",
+  "rc": 0,
+  "delta": {
+    "dt": 10.788,
+    "redis_cmds_delta": 474348,
+    "mysql_delta": {
+      "Com_insert": 1,
+      "Com_select": 41445,
+      "Com_update": 10
+    },
+    "store_pending_before": 0.0,
+    "store_pending_after": 0.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "history-conc",
+    "concurrency": 10,
+    "page_size": 20,
+    "passed": true,
+    "qps": 4140.703600733755,
+    "query_fail": 0,
+    "query_latency": {
+      "avg_ms": 2.3767478871879075,
+      "count": 41414,
+      "max_ms": 8.897,
+      "overflow_count": 0,
+      "p50_ms": 2.4,
+      "p90_ms": 2.9,
+      "p95_ms": 3.1,
+      "p999_ms": 5.6,
+      "p99_ms": 3.6,
+      "upper_bound_ms": 300000
+    },
+    "query_ok": 41414,
+    "row_mismatch": 0,
+    "seconds": 10.001681838
+  }
+}

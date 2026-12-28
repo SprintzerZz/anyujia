@@ -38,6 +38,8 @@ public class DeliveryAckProcessor extends AbstractMessageProcessor<List<Long>> {
     public void process(ChannelHandlerContext ctx, List<Long> ids) {
         Long userId = ctx.channel().attr(AttributeKey.<Long>valueOf(ChannelAttrKey.USER_ID)).get();
         Integer terminal = ctx.channel().attr(AttributeKey.<Integer>valueOf(ChannelAttrKey.TERMINAL_TYPE)).get();
+        String connGen = ctx.channel().attr(AttributeKey.<String>valueOf(ChannelAttrKey.CONN_GEN)).get();
+        String devId = ctx.channel().attr(AttributeKey.<String>valueOf(ChannelAttrKey.DEVICE_ID)).get();
         if (Objects.isNull(userId) || Objects.isNull(terminal) || CollUtil.isEmpty(ids)) {
             return;
         }
@@ -45,6 +47,8 @@ public class DeliveryAckProcessor extends AbstractMessageProcessor<List<Long>> {
         ack.setUserId(userId);
         ack.setTerminal(terminal);
         ack.setIds(ids);
+        ack.setConnGen(connGen);
+        ack.setDeviceId(devId);
         mqPublisher.sendAsync(IMRedisKey.IM_MESSAGE_DELIVERY_ACK_QUEUE, userId.toString(), ack);
         log.debug("送达回执,userId:{},终端:{},数量:{}", userId, terminal, ids.size());
     }

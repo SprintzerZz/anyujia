@@ -1,0 +1,32 @@
+{
+  "name": "B07-hist-p4500-c10",
+  "rc": 0,
+  "dt": 10.501,
+  "redis_cmds_delta": 686793,
+  "mysql_upd_delta": 0,
+  "out": "{\"case\":\"history-conc\",\"concurrency\":10,\"page_size\":20,\"passed\":true,\"qps\":2946.489344467263,\"query_fail\":0,\"query_latency\":{\"avg_ms\":3.3585200013571743,\"count\":29473,\"max_ms\":172.573,\"overflow_count\":0,\"p50_ms\":2.2,\"p90_ms\":6.5,\"p95_ms\":8.7,\"p999_ms\":21.8,\"p99_ms\":13.8,\"upper_bound_ms\":300000},\"query_ok\":29473,\"row_mismatch\":0,\"seconds\":10.002751259}\n",
+  "err": "13:27:23.288425 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n13:27:28.288424 conn=0 fail=0 closed=0 hb=0/0 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0\n",
+  "result": {
+    "case": "history-conc",
+    "concurrency": 10,
+    "page_size": 20,
+    "passed": true,
+    "qps": 2946.489344467263,
+    "query_fail": 0,
+    "query_latency": {
+      "avg_ms": 3.3585200013571743,
+      "count": 29473,
+      "max_ms": 172.573,
+      "overflow_count": 0,
+      "p50_ms": 2.2,
+      "p90_ms": 6.5,
+      "p95_ms": 8.7,
+      "p999_ms": 21.8,
+      "p99_ms": 13.8,
+      "upper_bound_ms": 300000
+    },
+    "query_ok": 29473,
+    "row_mismatch": 0,
+    "seconds": 10.002751259
+  }
+}

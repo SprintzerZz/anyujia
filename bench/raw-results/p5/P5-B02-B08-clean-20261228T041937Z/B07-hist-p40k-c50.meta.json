@@ -1,0 +1,39 @@
+{
+  "name": "B07-hist-p40k-c50",
+  "rc": 0,
+  "delta": {
+    "dt": 10.569,
+    "redis_cmds_delta": 603603,
+    "mysql_delta": {
+      "Com_insert": 1,
+      "Com_select": 53435,
+      "Com_update": 12
+    },
+    "store_pending_before": 42038.0,
+    "store_pending_after": 42038.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "history-conc",
+    "concurrency": 50,
+    "page_size": 20,
+    "passed": true,
+    "qps": 5337.6972972249405,
+    "query_fail": 0,
+    "query_latency": {
+      "avg_ms": 9.325714283039359,
+      "count": 53406,
+      "max_ms": 95.265,
+      "overflow_count": 0,
+      "p50_ms": 9.2,
+      "p90_ms": 12.1,
+      "p95_ms": 13.1,
+      "p999_ms": 20.5,
+      "p99_ms": 15.4,
+      "upper_bound_ms": 300000
+    },
+    "query_ok": 53406,
+    "row_mismatch": 0,
+    "seconds": 10.005438118
+  }
+}

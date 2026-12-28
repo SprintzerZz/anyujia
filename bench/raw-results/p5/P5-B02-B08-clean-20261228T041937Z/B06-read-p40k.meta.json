@@ -1,0 +1,48 @@
+{
+  "name": "B06-read-p40k",
+  "rc": 0,
+  "delta": {
+    "dt": 1.863,
+    "redis_cmds_delta": 6395,
+    "mysql_delta": {
+      "Com_insert": 0,
+      "Com_select": 1570,
+      "Com_update": 3
+    },
+    "store_pending_before": 42018.0,
+    "store_pending_after": 42038.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "read",
+    "http_latency": {
+      "avg_ms": 2.0755,
+      "count": 20,
+      "max_ms": 3.853,
+      "overflow_count": 0,
+      "p50_ms": 1.8,
+      "p90_ms": 2.9,
+      "p95_ms": 3,
+      "p999_ms": 3.9,
+      "p99_ms": 3.9,
+      "upper_bound_ms": 300000
+    },
+    "messages": 20,
+    "passed": true,
+    "query": {
+      "final_read_id": 2883180,
+      "latency": {
+        "avg_ms": 1.13615,
+        "count": 20,
+        "max_ms": 2.35,
+        "overflow_count": 0,
+        "p50_ms": 1.1,
+        "p90_ms": 1.5,
+        "p95_ms": 1.6,
+        "p999_ms": 2.4,
+        "p99_ms": 2.4,
+        "upper_bound_ms": 300000
+      }
+    }
+  }
+}

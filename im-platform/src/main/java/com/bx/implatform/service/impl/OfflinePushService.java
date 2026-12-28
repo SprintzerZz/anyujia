@@ -121,6 +121,10 @@ public class OfflinePushService {
     }
 
     private void doPushPrivate(PrivateMessageVO message, boolean ignoreOnline) {
+        if (com.bx.implatform.enums.MessageStatus.RECALL.code().equals(message.getStatus())
+                || Boolean.TRUE.equals(redis.hasKey(PrivateDeliveryCompensationService.recalledKey(message.getId())))) {
+            return;
+        }
         Long recvId = message.getRecvId();
         if (!ignoreOnline && Boolean.TRUE.equals(imClient.isOnline(recvId))) {
             return;

@@ -22,10 +22,11 @@
   * `im-server` 通过心跳标记 `im:server:alive:${serverId}` 维护存活，由 `NodeTopicCleanTask` 定时清理过期节点 Topic 与消费组。
 * **私聊 / 群聊写前暂存与异步批量入库**：
   * `PrivateMessageBatchStore` 与 `GroupMessageBatchStore` 通过单段 **Redis Lua** 原子分配全局消息 ID、会话/群内 `seq_no` 并写入待落库暂存区（Hash + ZSet），消除会话/群级分布式锁与同步 `INSERT` 瓶颈。
-  * 后台定时任务每 `100ms` 批量写入最多 `500` 条到 MySQL（显式主键 + `ON DUPLICATE KEY UPDATE` 幂等兜底），入库成功后清理暂存；历史/离线查询与撤回会处理或先冲刷待写暂存。
-* **客户端送达回执（Delivery ACK）与离线推送兜底**：
+  * 私聊链路进一步实现 **P4/P5 强可靠与高性能收敛**：原子幂等（`convKey + sendId + localId`）与多实例租约待投递补偿（`PrivateDeliveryCompensationService`）、多网关 Kafka 并发提交、方向/用户维度 Pending 索引与会话范围刷盘（`flushConversation` / `flushOffline`），以及单 RTT 批量落库确认 Lua（`ACK_FLUSHED_BATCH_ATOMIC`）与 ACK 回执无锁暂存预检。
+  * 后台定时任务每 `100ms` 批量写入最多 `500` 条到 MySQL（显式主键 + `ON DUPLICATE KEY UPDATE` 幂等兜底，毒消息二分隔离至 DLQ），入库成功后原子清理暂存；历史/离线查询仅精准冲刷目标会话或用户范围，避免无关积压拖累。
+* **客户端送达回执（Delivery ACK V2）与离线推送兜底**：
   * 开启 `im.message.delivery-ack.enabled=true` 后，客户端通过 WebSocket `cmd=7` 回报送达（每批最多 200 条），经 Kafka 异步批量推进消息状态为 `DELIVERED`。
-  * `DeliveryAckTracker` 在 Redis ZSet 中登记超时检查，超时未回执按终端补推（默认超时 15s、最多重试 2 次），重试耗尽后 APP 端自动触发 uni-push 2.0 离线推送（`OfflinePushService` + `UniPushClient`）。
+  * `DeliveryAckTracker`（ACK V2）在 Redis ZSet 中按**终端粒度 + 连接代次（`connGen`）**独立登记超时检查（默认超时 15s、最多重试 2 次），多端回执与重连互不牵连，离线回调按 Kafka 批次单 RTT 清理并在 Lua 内先行短路；重试耗尽后 APP 端自动触发 uni-push 2.0 离线推送（`OfflinePushService` + `UniPushClient`）。
 * **高并发已读未读与群回执合并防抖**：
   * `ReadPositionStore` 使用 **Redis Lua** 原子推进私聊/群聊已读游标（`newId > oldId` 单调不回退、无锁防并发乱序），仅在游标真正推进时触发多端 `READED` 同步与对方 `RECEIPT` 回执。
   * 私聊已读剥离全局批量锁，合并脏区间后由 `200ms` 后台任务区间更新 MySQL（刷库前校验待写队列下界防止 `UPDATE` 早于 `INSERT`），离线与历史拉取自动叠加 Redis 最新水位线保障读己所写一致。
@@ -68,9 +69,10 @@
 
 ---
 
-## P2 / P3 性能优化与压测
+## P2 / P3 / P5 性能优化与压测
 
-**三个千人群同时推送时，稳态接收吞吐从 25.9 万提升到 68.0 万条/秒，端到端 P99 从 48.1 秒降到 672 毫秒。** 这是同一轮 P3 不限速对照实验的结果。接收吞吐按终端收到的消息计数，一条群消息可对应多次接收。
+- **群聊扇出（P3）**：**三个千人群同时推送时，稳态接收吞吐从 25.9 万提升到 68.0 万条/秒，端到端 P99 从 48.1 秒降到 672 毫秒。**（同一轮 P3 不限速对照实验；接收吞吐按终端收到的消息计数。）
+- **私聊全链路（P5 & P5-OPT）**：**覆盖 B01～B10 全部 10 个场景与基线 `f0fbdbcc` 隔离 A/B 对照。跨网关多端 P99 降 61.1%（`33.4 → 13.0 ms`），4.2 万无关 Pending 积压下历史查询 P99 降 74.6%～77.8% 且零退化；结合压测瓶颈落地 `P5-OPT-01～03` 后，单机严格零积压稳定容量从 `2000 QPS` 提升至 `3000 QPS`（+50%，3000 QPS HTTP P99 `1,589 → 31.4 ms`、E2E P99 `20.1s → 29.0 ms`），并零丢零重通过 `3500 QPS`。**
 
 | 测试场景 | 优化方式 | 实测结果 |
 | --- | --- | --- |
@@ -78,12 +80,17 @@
 | [P2 · Web 本地缓存](docs/optimization/charts/p2_04_local_sharded_cache_bench.png) | IndexedDB 按消息序号分片，合并批量写入 | 5 万条写入从 6.77 秒降到 1.64 秒。冷启动读取末尾 30 条的 P99 从 5.9 毫秒升到 242.4 毫秒 |
 | [P3 · 3 个千人群持续 10 分钟](docs/optimization/reports/P3_BENCHMARK_REPORT.md) | 以每秒 450 次发送请求为目标，按 Netty EventLoop 批量写入并合并 Flush | 稳态接收 44.9 万条/秒，端到端 P99 为 213.9 毫秒，送达率和落库率均为 100% |
 | [P3 · 1% 和 5% 慢连接](docs/optimization/charts/p3_04_reliability_and_backpressure.png) | 根据写缓冲水位隔离慢连接，恢复时通过尾序号核对和补拉补齐消息 | 两组健康端实时送达率均为 100%，慢端补拉后消息完整率均为 100% |
+| [P5 · 私聊单端阶梯与 P5-OPT 整改](docs/optimization/reports/P5_PRIVATE_BENCHMARK_REPORT.md) | 单 RTT 批量落库确认 Lua + 无锁回执预检 + 批量离线清理（开启 30/10s 业务限流与 ACK V2） | 严格稳定容量 `2000 → 3000 QPS`（+50%）；3000 QPS HTTP P99 `1589 → 31.4 ms`（-98.0%）、E2E P99 `20.1s → 29.0 ms`（-99.9%），零丢零重通过 `3500 QPS` |
+| [P5 · 多端跨网关 & 4.2 万积压隔离](docs/optimization/charts/p5_02_ab_special_gains.png) | 多网关 Kafka 并发提交、80ms 已读合并窗口、方向索引与会话范围刷盘 | 跨网关多端 P99 `33.4 → 13.0 ms`（-61.1%）；4.2 万无关积压下已读 P99 恒定 `2.4 ms`、历史查询 `c=10` `4,105 QPS / P99 3.6 ms`（较基线 -74.6%） |
+| [P5 · 30 分钟稳态与混流（B09 / B10）](docs/optimization/charts/p5_04_b10_soak_30min.png) | 1400 QPS 连续 30 分钟（252 万条）+ 私聊 1000 QPS 叠加 1.48 万/s 群扇出 | 252 万条 MySQL 与 WS 零丢失、0 慢 SQL，第 3～30 分钟零漂移；混流私聊 P99 增幅 < 10% |
 
 ![P3 三个千人群逐项开启回执精简、批量写入、合并 Flush、背压和限流的对照结果](docs/optimization/charts/p3_01_ab_ablation_3x1000.png)
 
-**如何读图**　上面的不限速对照使用 G0 和 G4。G4 仅回传失败结果（`IM_PUSH_RESULT_MODE=FAILURE_ONLY`），仓库默认回传全部结果（`ALL`）。G5 另开入口扇出限流，本轮拒绝了 86.3% 的发送请求，不能直接用其 P99 衡量相同负载下的收益。
+![P5 私聊单端阶梯压测与 P5-OPT 瓶颈整改前后对比](docs/optimization/charts/p5_01_b01_ramp_and_opt.png)
 
-[全部报告与 22 张图表](docs/optimization/README.md) · [P3 原始数据](bench/raw-results/p3/) · [本地出图与双机复现](docs/optimization/guides/BENCHMARK.md) · [Prometheus 告警与 Grafana 看板](deploy/monitoring/)
+**如何读图**　上面的群聊不限速对照使用 G0 和 G4。G4 仅回传失败结果（`IM_PUSH_RESULT_MODE=FAILURE_ONLY`），仓库默认回传全部结果（`ALL`）。G5 另开入口扇出限流，本轮拒绝了 86.3% 的发送请求，不能直接用其 P99 衡量相同负载下的收益。P5 压测显式开启默认业务限流（30 条/10s/用户）与 ACK V2，每档均完成逐条 WS trace 与 MySQL 对账。
+
+[全部报告与 26 张图表](docs/optimization/README.md) · [P3 原始数据](bench/raw-results/p3/) · [P5 原始数据](bench/raw-results/p5/) · [本地出图与双机复现](docs/optimization/guides/BENCHMARK.md) · [Prometheus 告警与 Grafana 看板](deploy/monitoring/)
 
 ### 早期基线与三项专项测试
 
@@ -141,6 +148,7 @@
    * **老库平滑升级**（如已有旧版 box-im 库）：按需补齐 `v_4.1_message_archive.sql` ~ `v_4.4_group_read_position.sql`
    * **P2 群消息可见范围**　旧库执行 [v4.5 成员区间迁移](db/更新脚本/v_4.5_group_member_interval.sql)，回填现有成员记录。新库的基础脚本已建表。
    * **P3 群消息重试查询**　新旧库均需检查 `im_group_message`。缺少 `idx_group_send_local` 时执行一次 [v4.6 索引脚本](db/更新脚本/v_4.6_group_message_local_id_idx.sql)。该索引为普通联合索引。
+   * **P4/P5 私聊幂等与内部 Outbox**　新旧库按需执行 [v4.7 私聊 localId 索引](db/更新脚本/v_4.7_private_message_local_id_idx.sql)与 [v4.8 Outbox 基础字段与会话键](db/更新脚本/v_4.8_outbox_base_and_conv_key.sql)（新库基础脚本 `db/im-platform.sql` 已同步包含）。
 
 ### 3. 启动后端服务
 

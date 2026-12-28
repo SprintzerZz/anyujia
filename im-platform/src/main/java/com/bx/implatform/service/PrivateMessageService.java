@@ -64,6 +64,33 @@ public interface PrivateMessageService extends IService<PrivateMessage> {
     void saveMessage(PrivateMessage message);
 
     /**
+     * P1-08 & P2-R02 原子完成私聊消息幂等判重、发号、暂存与幂等键登记（覆盖 Redis 幂等缓存过期后的暂存/主表/归档回查防重）。
+     *
+     * @return {@code true} 表示本次新建分配成功；{@code false} 表示消息已存在（已回填原 ID/seqNo，未分配新号）
+     */
+    boolean saveMessageIdempotent(PrivateMessage message, String idempKey, long ttlSeconds);
+
+    /**
+     * P2-R02 跨 Redis 暂存、MySQL 主表与归档表按 (convKey, sendId, localId) 回查既有消息。
+     */
+    default PrivateMessage findExistingByLocalId(String convKey, Long sendId, Long recvId, String localId) {
+        return null;
+    }
+
+    /**
+     * P4-FIX3-04(P2-02 & P2-03) 统一三态长期幂等回查（区分命中、确定不存在和查询失败），
+     * 覆盖 Pending、未解决 DLQ、MySQL 主表与归档表，并核实会话、发送者与消息类型。
+     */
+    default com.bx.implatform.service.impl.PrivateMessageBatchStore.ExistingMessageLookupResult lookupExistingByLocalId(
+            String convKey, Long sendId, Long recvId, String localId, Integer expectedType) {
+        PrivateMessage existing = findExistingByLocalId(convKey, sendId, recvId, localId);
+        if (existing != null && existing.getId() != null) {
+            return com.bx.implatform.service.impl.PrivateMessageBatchStore.ExistingMessageLookupResult.found(existing, false);
+        }
+        return com.bx.implatform.service.impl.PrivateMessageBatchStore.ExistingMessageLookupResult.notFound();
+    }
+
+    /**
      * 删除消息
      * @param dto
      */

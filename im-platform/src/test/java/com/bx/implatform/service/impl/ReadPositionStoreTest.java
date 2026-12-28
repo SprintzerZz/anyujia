@@ -86,11 +86,15 @@ class ReadPositionStoreTest {
     }
 
     @Test
-    void flushPrivateReadPositions_defersWhenPendingInsertNotYetFlushed() {
-        when(hashOps.entries(RedisKey.IM_PRIVATE_READED_DIRTY))
-                .thenReturn(Map.of("1:2", "100:120"));
-        when(zSetOps.range(RedisKey.IM_PRIVATE_MESSAGE_PENDING_IDS, 0, 0))
-                .thenReturn(Set.of("118"));
+    void flushPrivateReadPositions_defersOnlyBlockedDirectionWhenPendingInsertNotYetFlushed() {
+        when(setOps.distinctRandomMembers(RedisKey.IM_PRIVATE_READED_DIRTY_SET, 200L))
+                .thenReturn(Set.of("1:2"));
+        when(hashOps.multiGet(RedisKey.IM_PRIVATE_READED_DIRTY, List.of("1:2")))
+                .thenReturn(List.of("100:120"));
+        when(zSetOps.range(PrivateMessageBatchStore.pendingDirKey(1L, 2L), 0, 0))
+                .thenReturn(Set.of("101"));
+        when(zSetOps.range(PrivateMessageBatchStore.dlqDirKey(1L, 2L), 0, 0))
+                .thenReturn(Set.of());
 
         store.flushPrivateReadPositions();
 
@@ -98,11 +102,15 @@ class ReadPositionStoreTest {
     }
 
     @Test
-    void flushPrivateReadPositions_updatesMysqlAndAcksDirtyWhenPendingPassed() {
-        when(hashOps.entries(RedisKey.IM_PRIVATE_READED_DIRTY))
-                .thenReturn(Map.of("1:2", "100:120"));
-        when(zSetOps.range(RedisKey.IM_PRIVATE_MESSAGE_PENDING_IDS, 0, 0))
+    void flushPrivateReadPositions_updatesMysqlAndAcksDirtyWhenDirectionPendingPassed() {
+        when(setOps.distinctRandomMembers(RedisKey.IM_PRIVATE_READED_DIRTY_SET, 200L))
+                .thenReturn(Set.of("1:2"));
+        when(hashOps.multiGet(RedisKey.IM_PRIVATE_READED_DIRTY, List.of("1:2")))
+                .thenReturn(List.of("100:120"));
+        when(zSetOps.range(PrivateMessageBatchStore.pendingDirKey(1L, 2L), 0, 0))
                 .thenReturn(Set.of("125"));
+        when(zSetOps.range(PrivateMessageBatchStore.dlqDirKey(1L, 2L), 0, 0))
+                .thenReturn(Set.of());
 
         store.flushPrivateReadPositions();
 
@@ -110,7 +118,11 @@ class ReadPositionStoreTest {
                 eq("UPDATE im_private_message SET status=? WHERE send_id=? AND recv_id=? AND id>? AND id<=? AND status<>?"),
                 eq(MessageStatus.READED.code()), eq(1L), eq(2L), eq(100L), eq(120L), eq(MessageStatus.RECALL.code())
         );
-        verify(redis).execute(any(RedisScript.class), eq(List.of(RedisKey.IM_PRIVATE_READED_DIRTY)), eq("1:2"), eq("120"));
+        verify(redis).execute(
+                any(RedisScript.class),
+                eq(List.of(RedisKey.IM_PRIVATE_READED_DIRTY, RedisKey.IM_PRIVATE_READED_DIRTY_SET)),
+                eq("1:2"), eq("120")
+        );
     }
 
     @Test

@@ -1,0 +1,30 @@
+{
+  "name": "B08-login-pull-chain",
+  "rc": 0,
+  "delta": {
+    "dt": 0.896,
+    "redis_cmds_delta": 3030,
+    "mysql_delta": {
+      "Com_insert": 5,
+      "Com_select": 17,
+      "Com_update": 4
+    },
+    "store_pending_before": 0.0,
+    "store_pending_after": 0.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "login-pull",
+    "cross_page_dup": 0,
+    "extra_sent": 20,
+    "initial_sent": 8,
+    "login_ms": 54.016,
+    "missing_extra": 0,
+    "missing_init": 0,
+    "passed": true,
+    "pull1_ms": 11.439,
+    "pull2_ms": 5.791,
+    "round1_rows": 12,
+    "round2_rows": 16
+  }
+}

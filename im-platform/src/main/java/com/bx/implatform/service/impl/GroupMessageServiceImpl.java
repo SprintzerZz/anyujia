@@ -9,6 +9,7 @@ import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -18,6 +19,7 @@ import com.bx.imcommon.contant.IMConstant;
 import com.bx.imcommon.model.IMGroupMessage;
 import com.bx.imcommon.model.IMUserInfo;
 import com.bx.imcommon.util.CommaTextUtils;
+import com.bx.imcommon.util.RouteKeyUtil;
 import com.bx.imcommon.util.ThreadPoolExecutorFactory;
 import com.bx.implatform.contant.Constant;
 import com.bx.implatform.contant.RedisKey;
@@ -417,10 +419,21 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         if (Objects.isNull(member) || Boolean.TRUE.equals(member.getQuit())) {
             throw new GlobalException("您已不在群聊里面，无法撤回消息");
         }
-        // 同时更新暂存副本与数据库，防止批量落库后 ACK 失败重试时覆写回旧状态
+        // P4-02 撤回幂等防重：已撤回消息不重复生成 RECALL 系统消息与分配新 seqNo
+        if (MessageStatus.RECALL.code().equals(recallMessage.getStatus())) {
+            return findExistingGroupRecallVo(recallMessage, member.getShowNickName());
+        }
+        // 同时条件更新暂存副本与数据库，防止并发重复撤回或批量落库 ACK 失败重试覆写旧状态
+        boolean stagedUpdated = batchStore.updatePendingStatusIfNot(id, MessageStatus.RECALL.code());
+        LambdaUpdateWrapper<GroupMessage> recallUpdate = Wrappers.lambdaUpdate();
+        recallUpdate.eq(GroupMessage::getId, id)
+                .ne(GroupMessage::getStatus, MessageStatus.RECALL.code())
+                .set(GroupMessage::getStatus, MessageStatus.RECALL.code());
+        boolean dbUpdated = this.update(recallUpdate);
+        if (!stagedUpdated && !dbUpdated) {
+            return findExistingGroupRecallVo(recallMessage, member.getShowNickName());
+        }
         recallMessage.setStatus(MessageStatus.RECALL.code());
-        batchStore.updatePendingStatus(id, MessageStatus.RECALL.code());
-        this.updateById(recallMessage);
         // 生成一条撤回消息
         String recallTip = String.format("%s 撤回了一条消息", member.getShowNickName());
         GroupMessage message = new GroupMessage();
@@ -446,11 +459,27 @@ public class GroupMessageServiceImpl extends ServiceImpl<GroupMessageMapper, Gro
         IMGroupMessage<GroupMessageVO> sendMessage = new IMGroupMessage<>();
         sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
         sendMessage.setRecvIds(userIds);
+        sendMessage.setRouteKey(RouteKeyUtil.groupRouteKey(message.getGroupId()));
         sendMessage.setData(msgInfo);
         imClient.sendGroupMessage(sendMessage);
         log.info("撤回群聊消息，发送id:{},群聊id:{},内容:{}", session.getUserId(), message.getGroupId(),
                 message.getContent());
         return msgInfo;
+    }
+
+    private GroupMessageVO findExistingGroupRecallVo(GroupMessage recalled, String nickName) {
+        GroupMessageVO vo = new GroupMessageVO();
+        vo.setGroupId(recalled.getGroupId());
+        vo.setSendId(recalled.getSendId());
+        vo.setSendNickName(nickName);
+        vo.setType(MessageType.RECALL.code());
+        vo.setStatus(MessageStatus.RECALL.code());
+        vo.setSendTime(recalled.getSendTime());
+        HashMap<String, Object> contentMap = new HashMap<>();
+        contentMap.put("id", recalled.getId());
+        contentMap.put("tip", String.format("%s 撤回了一条消息", nickName));
+        vo.setContent(JSON.toJSONString(contentMap));
+        return vo;
     }
 
     @Override

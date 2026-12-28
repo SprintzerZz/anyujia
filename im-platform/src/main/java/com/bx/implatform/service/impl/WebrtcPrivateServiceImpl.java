@@ -5,6 +5,7 @@ import com.bx.implatform.service.BlacklistService;
 import com.bx.imclient.IMClient;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
+import com.bx.imcommon.util.RouteKeyUtil;
 import com.bx.implatform.annotation.OnlineCheck;
 import com.bx.implatform.contant.RedisKey;
 import com.bx.implatform.entity.PrivateMessage;
@@ -85,6 +86,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setRecvId(uid);
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
 
@@ -116,6 +118,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setSendToSelf(true);
         sendMessage.setSendResult(false);
         sendMessage.setRecvTerminals((Collections.singletonList(webrtcSession.getCallerTerminal())));
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
     }
@@ -144,6 +147,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setSendToSelf(true);
         sendMessage.setSendResult(false);
         sendMessage.setRecvTerminals(Collections.singletonList(webrtcSession.getCallerTerminal()));
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
         // 生成通话消息
@@ -172,6 +176,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setRecvId(uid);
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         // 通知对方取消会话
         imClient.sendPrivateMessage(sendMessage);
@@ -203,6 +208,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(false);
         sendMessage.setRecvTerminals(Collections.singletonList(webrtcSession.getCallerTerminal()));
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         // 通知对方取消会话
         imClient.sendPrivateMessage(sendMessage);
@@ -234,6 +240,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setSendResult(false);
         Integer terminal = getTerminalType(uid, webrtcSession);
         sendMessage.setRecvTerminals(Collections.singletonList(terminal));
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         // 通知对方取消会话
         imClient.sendPrivateMessage(sendMessage);
@@ -260,6 +267,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setSendResult(false);
         Integer terminal = getTerminalType(uid, webrtcSession);
         sendMessage.setRecvTerminals(Collections.singletonList(terminal));
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), uid));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
     }
@@ -321,6 +329,7 @@ public class WebrtcPrivateServiceImpl implements WebrtcPrivateService {
         sendMessage.setRecvId(rtcSession.getCallerId());
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(true);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(rtcSession.getCallerId(), rtcSession.getAcceptorId()));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
         // 推给接听方

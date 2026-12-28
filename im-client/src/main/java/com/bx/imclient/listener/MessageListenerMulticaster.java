@@ -32,12 +32,16 @@ public class MessageListenerMulticaster {
                 continue;
             }
             List<IMUserInfo> receivers = batchResult.getReceivers();
+            java.util.Map<String, String> connGens = batchResult.getReceiverConnGens();
             for (IMUserInfo receiver : receivers) {
                 IMSendResult result = new IMSendResult();
                 result.setSender(batchResult.getSender());
                 result.setCode(batchResult.getCode());
                 result.setReceiver(receiver);
                 result.setData(batchResult.getData());
+                if (connGens != null && receiver != null && receiver.getId() != null && receiver.getTerminal() != null) {
+                    result.setConnGen(connGens.get(receiver.getId() + ":" + receiver.getTerminal()));
+                }
                 results.add(result);
             }
         }

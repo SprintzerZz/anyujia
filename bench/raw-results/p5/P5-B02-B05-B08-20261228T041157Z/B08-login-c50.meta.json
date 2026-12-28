@@ -1,0 +1,14 @@
+{
+  "name": "B08-login-c50",
+  "rc": 0,
+  "delta": {
+    "dt": 20.436,
+    "redis_cmds_delta": 32186,
+    "mysql_delta": {
+      "Com_insert": 0,
+      "Com_select": 2716,
+      "Com_update": 21
+    },
+    "prom_delta": {}
+  }
+}

@@ -103,26 +103,30 @@ public class IMChannelHandler extends SimpleChannelInboundHandler<IMSendInfo> {
         if (Objects.isNull(userId) || Objects.isNull(terminal)) {
             return;
         }
-        ChannelHandlerContext context = UserChannelCtxMap.getChannelCtx(userId, terminal);
-        String key = IMRedisKey.userServerIdKey(userId, terminal);
+        // P4-FIX3-02(P1-03)：先按 ChannelHandlerContext 实例条件移除本地映射，
+        // 避免同网关重连后旧断连移除新连接或误发 OFFLINE 事件
+        if (!UserChannelCtxMap.removeChannelCtx(userId, terminal, ctx)) {
+            log.debug("本地通道已被更新连接替换，跳过断连清理, userId:{}, terminal:{}, {}",
+                    userId, terminal, ctx.channel().id().asShortText());
+            return;
+        }
+        String connGen = ctx.channel().attr(AttributeKey.<String>valueOf(ChannelAttrKey.CONN_GEN)).get();
         RedisMQTemplate redisTemplate = SpringContextHolder.getBean(RedisMQTemplate.class);
-        Object serverId = redisTemplate.opsForValue().get(key);
-        // 判断一下，避免异地登录导致的误删
-        // 路由已过期时 serverId 为 null,不能交给 parseLong
-        boolean isSameServer = !Objects.isNull(serverId)
-            && IMServerGroup.serverId.equals(Long.parseLong(StrUtil.toString(serverId)));
-        if (isSameServer && !Objects.isNull(context) && ctx.channel().id().equals(context.channel().id())) {
-            // 移除channel
-            UserChannelCtxMap.removeChannelCtx(userId, terminal);
-            // 用户下线
-            redisTemplate.delete(key);
-            // 推送用户下线事件给业务层
+        org.springframework.data.redis.core.StringRedisTemplate srt =
+                SpringContextHolder.getBeanOrNull(org.springframework.data.redis.core.StringRedisTemplate.class);
+        boolean cleaned = ConnectionRoutingScript.atomicDisconnectCleanup(
+                srt, redisTemplate, userId, terminal, IMServerGroup.serverId, connGen);
+        if (cleaned) {
+            // 仅当原子脚本核实当前网关与完整代次匹配并成功删除双键后，才推送下线事件
             IMUserEvent event = new IMUserEvent();
             event.setEventType(IMEventType.OFFLINE.code());
             event.setUserInfo(new IMUserInfo(userId, terminal));
-            key = IMRedisKey.IM_USER_EVENT_QUEUE;
-            SpringContextHolder.getBean(MQPublisher.class).sendAsync(key, userId.toString(), event);
+            SpringContextHolder.getBean(MQPublisher.class)
+                    .sendAsync(IMRedisKey.IM_USER_EVENT_QUEUE, userId.toString(), event);
             log.info("断开连接,userId:{},终端类型:{},{}", userId, terminal, ctx.channel().id().asLongText());
+        } else {
+            log.debug("远端连接路由/代次已变更，旧断连不清理且不发送下线事件, userId:{}, terminal:{}, connGen:{}",
+                    userId, terminal, connGen);
         }
     }
 

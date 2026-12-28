@@ -1,0 +1,152 @@
+12:25:50.764460 10 groups of size 100 (onlineRatio=1.00 -> 1000 unique online users)
+12:25:55.760108 connect done: ok=1000 fail=0 in 5.0s (200/s)
+12:25:55.763350 conn=1000 fail=0 closed=0 hb=1/1 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:26:00.764207 conn=1000 fail=0 closed=0 hb=245/245 | send=148 (30/s) fail=0 | recvP=0 (0/s) recvG=14702 (2940/s) ack=0
+12:26:05.764133 conn=1000 fail=0 closed=0 hb=489/489 | send=399 (50/s) fail=0 | recvP=0 (0/s) recvG=39501 (4960/s) ack=0
+12:26:10.764215 conn=1000 fail=0 closed=0 hb=733/733 | send=648 (50/s) fail=0 | recvP=0 (0/s) recvG=64202 (4940/s) ack=0
+12:26:15.763804 conn=1000 fail=0 closed=0 hb=976/976 | send=899 (50/s) fail=0 | recvP=0 (0/s) recvG=89001 (4960/s) ack=0
+12:26:20.764209 conn=1000 fail=0 closed=0 hb=1221/1220 | send=1149 (50/s) fail=0 | recvP=0 (0/s) recvG=113751 (4950/s) ack=0
+12:26:25.763316 conn=1000 fail=0 closed=0 hb=1464/1464 | send=1399 (50/s) fail=0 | recvP=0 (0/s) recvG=138501 (4950/s) ack=0
+12:26:30.763650 conn=1000 fail=0 closed=0 hb=1709/1709 | send=1648 (50/s) fail=0 | recvP=0 (0/s) recvG=163202 (4940/s) ack=0
+12:26:35.764249 conn=1000 fail=0 closed=0 hb=1953/1953 | send=1899 (50/s) fail=0 | recvP=0 (0/s) recvG=188001 (4960/s) ack=0
+12:26:40.763951 conn=1000 fail=0 closed=0 hb=2196/2196 | send=2148 (50/s) fail=0 | recvP=0 (0/s) recvG=212702 (4940/s) ack=0
+12:26:45.763399 conn=1000 fail=0 closed=0 hb=2440/2440 | send=2398 (50/s) fail=0 | recvP=0 (0/s) recvG=237452 (4950/s) ack=0
+12:26:50.763339 conn=1000 fail=0 closed=0 hb=2684/2684 | send=2649 (50/s) fail=0 | recvP=0 (0/s) recvG=262251 (4960/s) ack=0
+12:26:55.763499 conn=1000 fail=0 closed=0 hb=2927/2927 | send=2898 (50/s) fail=0 | recvP=0 (0/s) recvG=286952 (4940/s) ack=0
+12:27:00.763665 conn=1000 fail=0 closed=0 hb=3171/3171 | send=3148 (50/s) fail=0 | recvP=0 (0/s) recvG=311702 (4950/s) ack=0
+12:27:05.763756 conn=1000 fail=0 closed=0 hb=3415/3415 | send=3399 (50/s) fail=0 | recvP=0 (0/s) recvG=336501 (4960/s) ack=0
+12:27:10.763644 conn=1000 fail=0 closed=0 hb=3659/3659 | send=3648 (50/s) fail=0 | recvP=0 (0/s) recvG=361202 (4940/s) ack=0
+12:27:15.764187 conn=1000 fail=0 closed=0 hb=3903/3903 | send=3898 (50/s) fail=0 | recvP=0 (0/s) recvG=385952 (4950/s) ack=0
+12:27:20.763872 conn=1000 fail=0 closed=0 hb=4147/4147 | send=4148 (50/s) fail=0 | recvP=0 (0/s) recvG=410702 (4950/s) ack=0
+12:27:25.764247 conn=1000 fail=0 closed=0 hb=4391/4391 | send=4398 (50/s) fail=0 | recvP=0 (0/s) recvG=435452 (4950/s) ack=0
+12:27:30.763529 conn=1000 fail=0 closed=0 hb=4635/4635 | send=4649 (50/s) fail=0 | recvP=0 (0/s) recvG=460251 (4960/s) ack=0
+12:27:35.764339 conn=1000 fail=0 closed=0 hb=4878/4878 | send=4898 (50/s) fail=0 | recvP=0 (0/s) recvG=484952 (4940/s) ack=0
+12:27:40.764228 conn=1000 fail=0 closed=0 hb=5122/5122 | send=5149 (50/s) fail=0 | recvP=0 (0/s) recvG=509751 (4960/s) ack=0
+12:27:45.763309 conn=1000 fail=0 closed=0 hb=5367/5367 | send=5398 (50/s) fail=0 | recvP=0 (0/s) recvG=534452 (4940/s) ack=0
+12:27:50.763340 conn=1000 fail=0 closed=0 hb=5610/5610 | send=5649 (50/s) fail=0 | recvP=0 (0/s) recvG=559218 (4953/s) ack=0
+12:27:55.763339 conn=1000 fail=0 closed=0 hb=5854/5854 | send=5899 (50/s) fail=0 | recvP=0 (0/s) recvG=584001 (4957/s) ack=0
+{
+  "ack_sent": 0,
+  "args": [
+    "-mode",
+    "group",
+    "-http",
+    "http://172.27.0.15:8080",
+    "-ws",
+    "ws://172.27.0.15:8878/im,ws://172.27.0.15:8888/im",
+    "-secret",
+    "[redacted]",
+    "-groups",
+    "./groups.json",
+    "-gsize",
+    "100",
+    "-max-groups",
+    "10",
+    "-senders",
+    "10",
+    "-online-ratio",
+    "1.0",
+    "-rate",
+    "200",
+    "-msgsize",
+    "128",
+    "-qps",
+    "50",
+    "-duration",
+    "120s",
+    "-drain",
+    "20s",
+    "-label",
+    "B09-tier1-g50-group",
+    "-out",
+    "out/B09-tier1-g50-20261228T042547Z/group-summary.jsonl"
+  ],
+  "close_cleanup_seconds": 8e-8,
+  "conn_closed": 0,
+  "conn_fail": 0,
+  "conn_ok": 1000,
+  "connect_latency": {
+    "avg_ms": 0.695067,
+    "count": 1000,
+    "max_ms": 7.115,
+    "overflow_count": 0,
+    "p50_ms": 0.7,
+    "p90_ms": 0.8,
+    "p95_ms": 0.9,
+    "p999_ms": 7,
+    "p99_ms": 1.3,
+    "upper_bound_ms": 300000
+  },
+  "delivery_completeness": 1,
+  "drain_active_recv_seconds": 0,
+  "drain_idle_wait_seconds": 2.6e-7,
+  "drain_seconds": 2.6e-7,
+  "e2e_latency": {
+    "avg_ms": 15.626383939410777,
+    "count": 593901,
+    "max_ms": 125.886,
+    "overflow_count": 0,
+    "p50_ms": 15.4,
+    "p90_ms": 24.6,
+    "p95_ms": 25.9,
+    "p999_ms": 35.1,
+    "p99_ms": 27.7,
+    "upper_bound_ms": 300000
+  },
+  "errors": {},
+  "expected": 593901,
+  "group_size": 100,
+  "groups": 10,
+  "hb_pong": 6048,
+  "hb_sent": 6048,
+  "hb_success_rate": 1,
+  "http_latency": {
+    "avg_ms": 20.040838639773295,
+    "count": 5999,
+    "max_ms": 76.918,
+    "overflow_count": 0,
+    "p50_ms": 20,
+    "p90_ms": 25,
+    "p95_ms": 25.8,
+    "p999_ms": 37.5,
+    "p99_ms": 28,
+    "upper_bound_ms": 300000
+  },
+  "label": "B09-tier1-g50-group",
+  "loss": 0,
+  "mode": "group",
+  "msg_size": 128,
+  "online_clients": 1000,
+  "online_ratio": 1,
+  "push_rate": 4868.80904916893,
+  "recv_during_send": 593901,
+  "recv_group": 593901,
+  "recv_private": 0,
+  "send_fail": 0,
+  "send_fail_rate": 0,
+  "send_ok": 5999,
+  "send_qps": 49.17988961132412,
+  "send_rate_limited": 0,
+  "send_reject_rate": 0,
+  "send_seconds": 121.980753666,
+  "send_timeout": 0,
+  "send_total_attempts": 5999,
+  "senders_total": 100,
+  "steady_delivery_rate": 4868.809071521088,
+  "sync_hints_recv": 0,
+  "time": "2026-12-28T12:27:59+08:00",
+  "total_seconds": 121.980754226,
+  "unreceived_count": 0,
+  "upstream_dist": {
+    "127.0.0.1:18888": 3001,
+    "127.0.0.1:18898": 2998
+  },
+  "warmup_recv_group": 0,
+  "warmup_recv_private": 0,
+  "warmup_seconds": 0,
+  "warmup_send_ok": 0,
+  "ws_url_dist": {
+    "ws://172.27.0.15:8878/im": 500,
+    "ws://172.27.0.15:8888/im": 500
+  }
+}

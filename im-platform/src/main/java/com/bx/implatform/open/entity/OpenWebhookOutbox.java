@@ -23,6 +23,8 @@ public class OpenWebhookOutbox {
 
     private String clientId;
 
+    private String convKey;
+
     private Long userId;
 
     private String eventType;

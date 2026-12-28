@@ -163,9 +163,12 @@ public class GroupPushDispatcher {
             }
             grouped.computeIfAbsent(eventLoop, k -> new ArrayList<>()).add(target);
         }
+        int cmd = (recvInfo != null && recvInfo.getCmd() != null)
+                ? recvInfo.getCmd() : IMCmdType.GROUP_MESSAGE.code();
         int frameBytes = sharedEncoded != null ? Math.max(64, sharedEncoded.bytes().length) : 256;
-        SlowChannelBackpressureManager.RecoverableIdentity recoverable =
-                SlowChannelBackpressureManager.extractRecoverableIdentity(recvInfo != null ? recvInfo.getData() : null);
+        SlowChannelBackpressureManager.RecoverableIdentity recoverable = IMCmdType.PRIVATE_MESSAGE.code().equals(cmd)
+                ? null
+                : SlowChannelBackpressureManager.extractRecoverableIdentity(recvInfo != null ? recvInfo.getData() : null);
         long nowNanos = System.nanoTime();
         for (Map.Entry<EventLoop, List<ChannelTarget>> entry : grouped.entrySet()) {
             EventLoop eventLoop = entry.getKey();
@@ -185,7 +188,7 @@ public class GroupPushDispatcher {
                 return created;
             });
             DispatchBatch batch = new DispatchBatch(
-                    recvInfo, loopTargets, sharedEncoded, broadcastFrameReuse, frameBytes, recoverable, nowNanos, callback);
+                    cmd, recvInfo, loopTargets, sharedEncoded, broadcastFrameReuse, frameBytes, recoverable, nowNanos, callback);
             if (!loopQueue.offer(batch)) {
                 if (metrics != null) {
                     metrics.recordPushQueueRejected(loopTargets.size());
@@ -209,6 +212,7 @@ public class GroupPushDispatcher {
     }
 
     private static final class DispatchBatch {
+        final int cmd;
         final IMRecvInfo recvInfo;
         final List<ChannelTarget> targets;
         final EncodedSendInfo sharedEncoded;
@@ -219,7 +223,8 @@ public class GroupPushDispatcher {
         final PushCallback callback;
         int offset;
 
-        DispatchBatch(IMRecvInfo recvInfo,
+        DispatchBatch(int cmd,
+                      IMRecvInfo recvInfo,
                       List<ChannelTarget> targets,
                       EncodedSendInfo sharedEncoded,
                       boolean broadcastFrameReuse,
@@ -227,6 +232,7 @@ public class GroupPushDispatcher {
                       SlowChannelBackpressureManager.RecoverableIdentity recoverable,
                       long enqueueNanos,
                       PushCallback callback) {
+            this.cmd = cmd;
             this.recvInfo = recvInfo;
             this.targets = targets;
             this.sharedEncoded = sharedEncoded;
@@ -342,13 +348,18 @@ public class GroupPushDispatcher {
                 outbound = batch.sharedEncoded;
             } else {
                 IMSendInfo<Object> perReceiver = new IMSendInfo<>();
-                perReceiver.setCmd(IMCmdType.GROUP_MESSAGE.code());
+                perReceiver.setCmd(batch.cmd);
                 perReceiver.setData(batch.recvInfo.getData());
                 outbound = perReceiver;
             }
             if (backpressureManager != null && properties.isBackpressureEnabled()) {
+                SlowChannelBackpressureManager.RecoverableIdentity effectiveRecoverable =
+                        IMCmdType.PRIVATE_MESSAGE.code().equals(batch.cmd)
+                                ? SlowChannelBackpressureManager.extractPrivateRecoverableIdentity(
+                                        batch.recvInfo != null ? batch.recvInfo.getData() : null, receiver.getId())
+                                : batch.recoverable;
                 SlowChannelBackpressureManager.WriteDecision decision = backpressureManager.handleOutbound(
-                        channel, outbound, batch.frameBytes, receiver, senderId, batch.recoverable, batch.callback);
+                        channel, outbound, batch.frameBytes, receiver, senderId, effectiveRecoverable, batch.callback);
                 if (decision == SlowChannelBackpressureManager.WriteDecision.BUFFERED) {
                     // 等待 channelWritabilityChanged 排空时触发 callback
                     return;

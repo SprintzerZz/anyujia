@@ -1,0 +1,380 @@
+2026-12-28T04:04:29Z
+used_memory:645731768
+total_commands_processed:194473489
+instantaneous_ops_per_sec:2016
+used_cpu_sys:197.624394
+used_cpu_user:431.182450
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:04:39Z
+used_memory:646914256
+total_commands_processed:194583139
+instantaneous_ops_per_sec:32560
+used_cpu_sys:197.888648
+used_cpu_user:431.689401
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:04:50Z
+used_memory:653606216
+total_commands_processed:196955805
+instantaneous_ops_per_sec:231156
+used_cpu_sys:200.135834
+used_cpu_user:436.641551
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:00Z
+used_memory:659775408
+total_commands_processed:199318572
+instantaneous_ops_per_sec:230474
+used_cpu_sys:202.359791
+used_cpu_user:441.560453
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:10Z
+used_memory:665902976
+total_commands_processed:201682680
+instantaneous_ops_per_sec:228013
+used_cpu_sys:204.482586
+used_cpu_user:446.545100
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:20Z
+used_memory:671954376
+total_commands_processed:204048604
+instantaneous_ops_per_sec:228137
+used_cpu_sys:206.638845
+used_cpu_user:451.533898
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:31Z
+used_memory:678773096
+total_commands_processed:206419258
+instantaneous_ops_per_sec:231495
+used_cpu_sys:208.771586
+used_cpu_user:456.565399
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:41Z
+used_memory:684434264
+total_commands_processed:208786911
+instantaneous_ops_per_sec:230313
+used_cpu_sys:210.998046
+used_cpu_user:461.530277
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:05:51Z
+used_memory:690437704
+total_commands_processed:211150667
+instantaneous_ops_per_sec:231370
+used_cpu_sys:213.217482
+used_cpu_user:466.509075
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:01Z
+used_memory:698511488
+total_commands_processed:213515745
+instantaneous_ops_per_sec:228801
+used_cpu_sys:215.390436
+used_cpu_user:471.531314
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:11Z
+used_memory:704481584
+total_commands_processed:215883030
+instantaneous_ops_per_sec:228680
+used_cpu_sys:217.513715
+used_cpu_user:476.554106
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:22Z
+used_memory:709409992
+total_commands_processed:218264046
+instantaneous_ops_per_sec:233519
+used_cpu_sys:219.790470
+used_cpu_user:481.456316
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:32Z
+used_memory:713572384
+total_commands_processed:220632234
+instantaneous_ops_per_sec:231348
+used_cpu_sys:221.943880
+used_cpu_user:486.432536
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:42Z
+used_memory:719367208
+total_commands_processed:222995930
+instantaneous_ops_per_sec:225670
+used_cpu_sys:224.081706
+used_cpu_user:491.389979
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:06:52Z
+used_memory:727220736
+total_commands_processed:225368019
+instantaneous_ops_per_sec:236735
+used_cpu_sys:226.171709
+used_cpu_user:496.392834
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:03Z
+used_memory:733200720
+total_commands_processed:227736609
+instantaneous_ops_per_sec:225467
+used_cpu_sys:228.309775
+used_cpu_user:501.399302
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:13Z
+used_memory:739403320
+total_commands_processed:230118476
+instantaneous_ops_per_sec:232244
+used_cpu_sys:230.509262
+used_cpu_user:506.382446
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:23Z
+used_memory:744114936
+total_commands_processed:232495978
+instantaneous_ops_per_sec:227325
+used_cpu_sys:232.698405
+used_cpu_user:511.367404
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:34Z
+used_memory:751715880
+total_commands_processed:234855646
+instantaneous_ops_per_sec:229662
+used_cpu_sys:234.974020
+used_cpu_user:516.348782
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:44Z
+used_memory:765502416
+total_commands_processed:237107484
+instantaneous_ops_per_sec:207636
+used_cpu_sys:237.287621
+used_cpu_user:521.406747
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:07:54Z
+used_memory:783262040
+total_commands_processed:239320285
+instantaneous_ops_per_sec:210059
+used_cpu_sys:239.601073
+used_cpu_user:526.453051
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:08:04Z
+used_memory:801287784
+total_commands_processed:241523119
+instantaneous_ops_per_sec:215411
+used_cpu_sys:241.840813
+used_cpu_user:531.607376
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	87
+2026-12-28T04:08:15Z
+used_memory:817662184
+total_commands_processed:243704620
+instantaneous_ops_per_sec:214644
+used_cpu_sys:244.136359
+used_cpu_user:536.689272
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	85
+2026-12-28T04:08:25Z
+used_memory:832517536
+total_commands_processed:245932055
+instantaneous_ops_per_sec:212505
+used_cpu_sys:246.382150
+used_cpu_user:541.870645
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	85
+2026-12-28T04:08:35Z
+used_memory:851912200
+total_commands_processed:248120299
+instantaneous_ops_per_sec:213402
+used_cpu_sys:248.640386
+used_cpu_user:547.076557
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	37
+2026-12-28T04:08:46Z
+used_memory:865608976
+total_commands_processed:250321644
+instantaneous_ops_per_sec:213420
+used_cpu_sys:250.897346
+used_cpu_user:552.138975
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	41
+2026-12-28T04:08:56Z
+used_memory:881053560
+total_commands_processed:252551112
+instantaneous_ops_per_sec:216248
+used_cpu_sys:253.168730
+used_cpu_user:557.262715
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	43
+2026-12-28T04:09:06Z
+used_memory:888473488
+total_commands_processed:254887237
+instantaneous_ops_per_sec:229455
+used_cpu_sys:255.384690
+used_cpu_user:562.547736
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:09:17Z
+used_memory:892983912
+total_commands_processed:257261380
+instantaneous_ops_per_sec:230399
+used_cpu_sys:257.569705
+used_cpu_user:567.875806
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:09:27Z
+used_memory:896781488
+total_commands_processed:259648173
+instantaneous_ops_per_sec:228359
+used_cpu_sys:259.711336
+used_cpu_user:573.236380
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:09:37Z
+used_memory:900423384
+total_commands_processed:262031602
+instantaneous_ops_per_sec:234756
+used_cpu_sys:261.899518
+used_cpu_user:578.539144
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:09:47Z
+used_memory:842156160
+total_commands_processed:263652642
+instantaneous_ops_per_sec:150552
+used_cpu_sys:262.857677
+used_cpu_user:581.166814
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:09:58Z
+used_memory:825066368
+total_commands_processed:263886617
+instantaneous_ops_per_sec:648
+used_cpu_sys:263.010436
+used_cpu_user:581.481292
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:10:08Z
+used_memory:824889736
+total_commands_processed:263901075
+instantaneous_ops_per_sec:628
+used_cpu_sys:263.046090
+used_cpu_user:581.516948
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:10:18Z
+used_memory:824712432
+total_commands_processed:263915569
+instantaneous_ops_per_sec:632
+used_cpu_sys:263.085336
+used_cpu_user:581.555787
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:10:28Z
+used_memory:824533688
+total_commands_processed:263930167
+instantaneous_ops_per_sec:621
+used_cpu_sys:263.115612
+used_cpu_user:581.598013
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:10:38Z
+used_memory:823556416
+total_commands_processed:263972849
+instantaneous_ops_per_sec:629
+used_cpu_sys:263.237910
+used_cpu_user:581.815619
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38
+2026-12-28T04:10:48Z
+used_memory:823381328
+total_commands_processed:263987416
+instantaneous_ops_per_sec:627
+used_cpu_sys:263.266130
+used_cpu_user:581.859334
+Innodb_row_lock_time	0
+Innodb_row_lock_waits	0
+Slow_queries	1
+Threads_connected	38

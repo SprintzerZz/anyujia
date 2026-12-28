@@ -1,0 +1,14 @@
+{
+  "name": "B08-pull-c100",
+  "rc": 0,
+  "delta": {
+    "dt": 20.439,
+    "redis_cmds_delta": 76576,
+    "mysql_delta": {
+      "Com_insert": 0,
+      "Com_select": 24391,
+      "Com_update": 20
+    },
+    "prom_delta": {}
+  }
+}

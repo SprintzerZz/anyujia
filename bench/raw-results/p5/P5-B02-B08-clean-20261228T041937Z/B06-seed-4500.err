@@ -1,0 +1,5 @@
+12:23:13.030724 connect done: ok=2000 fail=0 in 4.0s (500/s)
+12:23:14.031952 conn=2000 fail=0 closed=0 hb=96/96 | send=0 (0/s) fail=0 | recvP=0 (0/s) recvG=0 (0/s) ack=0
+12:23:15.031610 mixed mode: total_conn=2000 active_senders=2000 (ratio=1.00) hold=9s qps=500.0 churn=0.0/s
+12:23:19.032647 conn=2000 fail=0 closed=0 hb=576/576 | send=1996 (399/s) fail=0 | recvP=1995 (399/s) recvG=0 (0/s) ack=1992
+12:23:24.032005 conn=2000 fail=0 closed=0 hb=1056/1056 | send=4495 (500/s) fail=0 | recvP=4493 (500/s) recvG=0 (0/s) ack=4493

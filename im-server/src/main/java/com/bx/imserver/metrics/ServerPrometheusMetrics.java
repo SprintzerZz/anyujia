@@ -56,6 +56,21 @@ public class ServerPrometheusMetrics implements MQMetricsRecorder {
     }
 
     @Override
+    public void recordSerialize(String topic, long durationNanos, int payloadBytes) {
+        String tag = normalizeTopic(topic);
+        Timer.builder("im.kafka.serialize.duration")
+                .description("Caller-thread / EventLoop JSON serialization duration before Kafka enqueue")
+                .tag("topic", tag)
+                .register(registry)
+                .record(Math.max(0L, durationNanos), TimeUnit.NANOSECONDS);
+        Counter.builder("im.kafka.serialize.bytes")
+                .description("Serialized Kafka payload bytes on caller thread")
+                .tag("topic", tag)
+                .register(registry)
+                .increment(Math.max(0, payloadBytes));
+    }
+
+    @Override
     public void recordConsumeBatch(String topic, int recordCount, long durationNanos) {
         String tag = normalizeTopic(topic);
         Counter.builder("im.kafka.consume.records")

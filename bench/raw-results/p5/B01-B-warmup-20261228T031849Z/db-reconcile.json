@@ -1,0 +1,9 @@
+{
+  "accepted": 17999,
+  "matching_rows": 17999,
+  "missing_rows": 0,
+  "mismatched_rows": 0,
+  "other_rows_in_id_range": 0,
+  "query_exit_code": 0,
+  "peak_accepted_messages_per_sender_in_10s": 2
+}

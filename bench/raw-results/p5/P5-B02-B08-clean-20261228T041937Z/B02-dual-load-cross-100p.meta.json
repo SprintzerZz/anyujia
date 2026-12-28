@@ -1,0 +1,44 @@
+{
+  "name": "B02-dual-load-cross-100p",
+  "rc": 0,
+  "delta": {
+    "dt": 31.537,
+    "redis_cmds_delta": 710636,
+    "mysql_delta": {
+      "Com_insert": 290,
+      "Com_select": 863,
+      "Com_update": 6346
+    },
+    "store_pending_before": 0.0,
+    "store_pending_after": 0.0,
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "dual-load",
+    "cross": true,
+    "excess": 0,
+    "http_latency": {
+      "avg_ms": 8.316017803560712,
+      "count": 4999,
+      "max_ms": 19.818,
+      "overflow_count": 0,
+      "p50_ms": 11.8,
+      "p90_ms": 12.4,
+      "p95_ms": 12.7,
+      "p999_ms": 13.8,
+      "p99_ms": 13,
+      "upper_bound_ms": 300000
+    },
+    "missing": 0,
+    "pairs": 100,
+    "passed": true,
+    "r0_recv": 4999,
+    "r1_recv": 4999,
+    "s0_recv": 0,
+    "s1_recv": 4999,
+    "send_fail": 0,
+    "send_ok": 4999,
+    "send_qps": 199.90206947572926,
+    "send_seconds": 25.007244863
+  }
+}

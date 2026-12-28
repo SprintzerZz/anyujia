@@ -351,7 +351,18 @@ const handlePrivateMessage = async (m: ChatMessage) => {
   }
   // 删除好友
   if (m.type == MESSAGE_TYPE.FRIEND_DEL) {
-    await friendStore.removeFriend(friendId);
+    let delVersion: number | undefined;
+    if (m.content) {
+      try {
+        const parsed = JSON.parse(m.content as string);
+        if (parsed && parsed.version != null) {
+          delVersion = Number(parsed.version);
+        }
+      } catch {
+        // 兼容旧服务端空内容或非 JSON 内容
+      }
+    }
+    await friendStore.removeFriend(friendId, delVersion);
     return;
   }
   // 好友在线状态
@@ -587,17 +598,60 @@ const initRealtime = () => {
       // 处理系统消息
       handleSystemMessage(message);
     } else if (cmd === 8) {
-      // P3-08 / P3-10 慢连接恢复后的尾序号核对提示：触发对应群会话强制核对与补拉
-      const tails = (data as { groupTails?: Record<string, number> } | null)?.groupTails;
-      if (tails && typeof tails === 'object') {
-        const targetIds = new Set(Object.keys(tails));
-        const convKeys = chatStore.conversations
-          .filter((c) => c.type === CONVERSATION_TYPE.GROUP && targetIds.has(String(c.targetId)))
-          .map((c) => c.key);
-        if (convKeys.length > 0) {
-          void chatStore.verifyConversationsTail(convKeys, true);
+      // P3-08 / P3-10 / P4-11 / P2-04 慢连接恢复后的尾序号核对提示：
+      // 对未知对端（首条消息降级）先补齐会话，再分批触发全部群聊与私聊会话强制核对与补拉
+      const hint = data as { groupTails?: Record<string, number>; privateTails?: Record<string, number> } | null;
+      void (async () => {
+        const convKeys: string[] = [];
+        const seen = new Set<string>();
+        if (hint?.groupTails && typeof hint.groupTails === 'object') {
+          for (const groupIdStr of Object.keys(hint.groupTails)) {
+            const gid = Number(groupIdStr);
+            if (!gid) continue;
+            const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.GROUP, gid);
+            if (!chatStore.conversationMap.has(convKey)) {
+              const group = loadGroupInfo(gid);
+              await chatStore.openChat({
+                type: CONVERSATION_TYPE.GROUP,
+                targetId: group.id,
+                showName: group.showGroupName,
+                headImage: group.headImageThumb,
+                isDnd: group.isDnd,
+                isTop: group.isTop
+              });
+            }
+            if (!seen.has(convKey)) {
+              seen.add(convKey);
+              convKeys.push(convKey);
+            }
+          }
         }
-      }
+        if (hint?.privateTails && typeof hint.privateTails === 'object') {
+          for (const friendIdStr of Object.keys(hint.privateTails)) {
+            const fid = Number(friendIdStr);
+            if (!fid) continue;
+            const convKey = getDB().buildConversationKey(CONVERSATION_TYPE.PRIVATE, fid);
+            if (!chatStore.conversationMap.has(convKey)) {
+              const friend = loadFriendInfo(fid);
+              await chatStore.openChat({
+                type: CONVERSATION_TYPE.PRIVATE,
+                targetId: friend.id,
+                showName: friend.showNickName,
+                headImage: friend.headImage,
+                isDnd: friend.isDnd,
+                isTop: friend.isTop
+              });
+            }
+            if (!seen.has(convKey)) {
+              seen.add(convKey);
+              convKeys.push(convKey);
+            }
+          }
+        }
+        if (convKeys.length > 0) {
+          await chatStore.verifyConversationsTail(convKeys, true);
+        }
+      })();
     }
   });
   wsApi.onClose((e) => {

@@ -1,0 +1,10 @@
+{
+  "low_id": 1146052,
+  "high_id": 2046049,
+  "accepted": 899998,
+  "db_rows": 899998,
+  "distinct_ids": 899998,
+  "distinct_local_ids": 899998,
+  "missing_rows": 0,
+  "peak_accepted_messages_per_sender_in_10s": 14
+}

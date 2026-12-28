@@ -1,0 +1,73 @@
+{
+  "name": "B02-dual-cross-verify",
+  "rc": 0,
+  "delta": {
+    "dt": 4.525,
+    "redis_cmds_delta": 11245,
+    "mysql_delta": {
+      "Com_insert": 25,
+      "Com_select": 22,
+      "Com_update": 69
+    },
+    "prom_delta": {}
+  },
+  "result": {
+    "case": "dual-cross",
+    "deliveries": [
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 0,
+        "retried": 0,
+        "terminal": 0,
+        "user": 903
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 30,
+        "retried": 0,
+        "terminal": 1,
+        "user": 903
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 30,
+        "retried": 0,
+        "terminal": 0,
+        "user": 904
+      },
+      {
+        "above_expected": 0,
+        "below_expected": 0,
+        "failed_ack": 0,
+        "read_failed": false,
+        "received": 30,
+        "retried": 0,
+        "terminal": 1,
+        "user": 904
+      }
+    ],
+    "http_latency": {
+      "avg_ms": 12.442466666666666,
+      "count": 30,
+      "max_ms": 13.65,
+      "overflow_count": 0,
+      "p50_ms": 12.4,
+      "p90_ms": 12.7,
+      "p95_ms": 12.8,
+      "p999_ms": 13.7,
+      "p99_ms": 13.7,
+      "upper_bound_ms": 300000
+    },
+    "messages": 30,
+    "passed": true
+  }
+}

@@ -11,6 +11,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bx.imclient.IMClient;
 import com.bx.imcommon.enums.IMTerminalType;
+import com.bx.imcommon.util.RouteKeyUtil;
 import com.bx.imcommon.model.IMBatchPrivateMessage;
 import com.bx.imcommon.model.IMPrivateMessage;
 import com.bx.imcommon.model.IMUserInfo;
@@ -60,6 +61,21 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
     private final IMClient imClient;
     private final RedisTemplate<String, Object> redisTemplate;
     private final BlacklistService blacklistService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private InternalOutboxDispatcher internalOutboxDispatcher;
+
+    /** P2-R04 滚动升级开关：混合部署期间需确认旧版 OpenWebhookService 已停用或隔离 internal: 后再开启 */
+    @org.springframework.beans.factory.annotation.Value("${im.message.internal-outbox.enabled:true}")
+    private boolean internalOutboxEnabled = true;
+
+    void setInternalOutboxDispatcher(InternalOutboxDispatcher internalOutboxDispatcher) {
+        this.internalOutboxDispatcher = internalOutboxDispatcher;
+    }
+
+    void setInternalOutboxEnabled(boolean internalOutboxEnabled) {
+        this.internalOutboxEnabled = internalOutboxEnabled;
+    }
     @Lazy
     @Autowired
     private PrivateMessageService privateMessageService;
@@ -112,27 +128,76 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         }
         blacklistService.checkInteraction(userId, friendId, "对方拒绝添加您为好友");
         // 互相绑定好友关系
-        FriendServiceImpl proxy = (FriendServiceImpl)AopContext.currentProxy();
-        proxy.bindFriend(userId, friendId);
-        proxy.bindFriend(friendId, userId);
-        // 推送添加好友提示
-        sendAddTipMessage(userId, friendId);
+        FriendServiceImpl proxy = currentProxyOrSelf();
+        if (internalOutboxEnabled && internalOutboxDispatcher != null) {
+            Friend f1 = proxy.bindFriendRecord(userId, friendId);
+            Friend f2 = proxy.bindFriendRecord(friendId, userId);
+            UserSession session = SessionContext.getSession();
+            Integer actorTerminal = session != null ? session.getTerminal() : IMTerminalType.UNKNOW.code();
+            Long actorId = session != null ? session.getUserId() : userId;
+            Long targetId = actorId.equals(userId) ? friendId : userId;
+            Friend actorFriend = actorId.equals(userId) ? f1 : f2;
+            Friend targetFriend = actorId.equals(userId) ? f2 : f1;
+            InternalOutboxDispatcher.FriendOutboxPayload payload = new InternalOutboxDispatcher.FriendOutboxPayload(
+                    ConvUtil.buildConvKey(userId, friendId),
+                    actorId,
+                    actorTerminal,
+                    targetId,
+                    Math.max(f1.getVersion(), f2.getVersion()),
+                    convert(actorFriend),
+                    convert(targetFriend),
+                    actorFriend.getVersion(),
+                    targetFriend.getVersion()
+            );
+            internalOutboxDispatcher.enqueueFriendEvent(InternalOutboxDispatcher.EVENT_FRIEND_ADDED, payload);
+        } else {
+            proxy.bindFriend(userId, friendId);
+            proxy.bindFriend(friendId, userId);
+            // 推送添加好友提示
+            sendAddTipMessage(userId, friendId);
+        }
         log.info("添加好友，用户id:{},好友id:{}", userId, friendId);
     }
 
     @Transactional(rollbackFor = Exception.class)
     @Override
     public void delFriend(Long friendId) {
-        Long userId = SessionContext.getSession().getUserId();
+        UserSession session = SessionContext.getSession();
+        Long userId = session.getUserId();
         // 互相解除好友关系，走代理清理缓存
-        FriendServiceImpl proxy = (FriendServiceImpl)AopContext.currentProxy();
-        proxy.unbindFriend(userId, friendId);
-        proxy.unbindFriend(friendId, userId);
-        // 推送解除好友提示
-        sendDelTipMessage(friendId);
-        // 模拟对方向我推送在线状态
-        IMTerminalType.codes().forEach(terminal -> sendOnlineStatus(friendId, userId, terminal));
+        FriendServiceImpl proxy = currentProxyOrSelf();
+        if (internalOutboxEnabled && internalOutboxDispatcher != null) {
+            long v1 = proxy.unbindFriendRecord(userId, friendId);
+            long v2 = proxy.unbindFriendRecord(friendId, userId);
+            InternalOutboxDispatcher.FriendOutboxPayload payload = new InternalOutboxDispatcher.FriendOutboxPayload(
+                    ConvUtil.buildConvKey(userId, friendId),
+                    userId,
+                    session.getTerminal(),
+                    friendId,
+                    Math.max(v1, v2),
+                    null,
+                    null,
+                    v1,
+                    v2
+            );
+            internalOutboxDispatcher.enqueueFriendEvent(InternalOutboxDispatcher.EVENT_FRIEND_DELETED, payload);
+        } else {
+            proxy.unbindFriend(userId, friendId);
+            proxy.unbindFriend(friendId, userId);
+            // 推送解除好友提示
+            sendDelTipMessage(friendId);
+            // 模拟对方向我推送在线状态
+            IMTerminalType.validCodes().forEach(terminal -> sendOnlineStatus(friendId, userId, terminal));
+        }
         log.info("删除好友，用户id:{},好友id:{}", userId, friendId);
+    }
+
+    private FriendServiceImpl currentProxyOrSelf() {
+        try {
+            return (FriendServiceImpl) AopContext.currentProxy();
+        } catch (IllegalStateException e) {
+            return this;
+        }
     }
 
 
@@ -175,6 +240,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setData(msgInfo);
         sendMessage.setSendResult(false);
         sendMessage.setSendToSelf(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(userId, friendId));
         imClient.sendPrivateMessage(sendMessage);
     }
 
@@ -196,6 +262,14 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
      */
     @CacheEvict(key = "#userId+':'+#friendId")
     public void bindFriend(Long userId, Long friendId) {
+        Friend friend = bindFriendRecord(userId, friendId);
+        // 推送好友变化信息
+        sendAddFriendMessage(userId, friendId, friend);
+    }
+
+    /** 仅更新数据库好友记录并清理缓存，不直接推送 Kafka（供事务 Outbox 模式复用）。 */
+    @CacheEvict(key = "#userId+':'+#friendId")
+    public Friend bindFriendRecord(Long userId, Long friendId) {
         QueryWrapper<Friend> wrapper = new QueryWrapper<>();
         wrapper.lambda().eq(Friend::getUserId, userId).eq(Friend::getFriendId, friendId);
         Friend friend = this.getOne(wrapper);
@@ -210,8 +284,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         friend.setFriendNickName(friendInfo.getNickName());
         friend.setDeleted(false);
         this.saveOrUpdate(friend);
-        // 推送好友变化信息s
-        sendAddFriendMessage(userId, friendId, friend);
+        return friend;
     }
 
     @Override
@@ -248,15 +321,22 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
      */
     @CacheEvict(key = "#userId+':'+#friendId")
     public void unbindFriend(Long userId, Long friendId) {
-        // 逻辑删除
+        unbindFriendRecord(userId, friendId);
+        // 推送好友变化信息
+        sendDelFriendMessage(userId, friendId);
+    }
+
+    /** 仅逻辑删除好友关系并清理缓存，不直接推送 Kafka（供事务 Outbox 模式复用）。 */
+    @CacheEvict(key = "#userId+':'+#friendId")
+    public long unbindFriendRecord(Long userId, Long friendId) {
+        long version = getNextVersion();
         LambdaUpdateWrapper<Friend> wrapper = Wrappers.lambdaUpdate();
         wrapper.eq(Friend::getUserId, userId);
         wrapper.eq(Friend::getFriendId, friendId);
         wrapper.set(Friend::getDeleted, true);
-        wrapper.set(Friend::getVersion, getNextVersion());
+        wrapper.set(Friend::getVersion, version);
         this.update(wrapper);
-        // 推送好友变化信息
-        sendDelFriendMessage(userId, friendId);
+        return version;
     }
 
     @Override
@@ -342,6 +422,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setData(msgInfo);
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(userId, friendId));
         imClient.sendPrivateMessage(sendMessage);
     }
 
@@ -358,6 +439,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setData(msgInfo);
         sendMessage.setSendToSelf(false);
         sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(userId, friendId));
         imClient.sendPrivateMessage(sendMessage);
     }
 
@@ -378,6 +460,7 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
         sendMessage.setRecvId(friendId);
         sendMessage.setSendToSelf(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), friendId));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
         // 推给自己
@@ -397,11 +480,14 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         message.setStatus(MessageStatus.PENDING.code());
         message.setContent("你们的好友关系已被解除");
         privateMessageService.saveMessage(message);
-        // 推送
+        // P4-06 修复原 sender=(friendId, UNKNOW) + sendToSelf=true 导致对端双推缺陷
         PrivateMessageVO messageInfo = BeanUtils.copyProperties(message, PrivateMessageVO.class);
         IMPrivateMessage<PrivateMessageVO> sendMessage = new IMPrivateMessage<>();
-        sendMessage.setSender(new IMUserInfo(friendId, IMTerminalType.UNKNOW.code()));
+        sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
         sendMessage.setRecvId(friendId);
+        sendMessage.setSendToSelf(false);
+        sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), friendId));
         sendMessage.setData(messageInfo);
         imClient.sendPrivateMessage(sendMessage);
     }
@@ -419,6 +505,8 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
         sendMessage.setData(msgInfo);
         sendMessage.setSendToSelf(true);
+        sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), friendId));
         imClient.sendPrivateMessage(sendMessage);
     }
 
@@ -435,6 +523,8 @@ public class FriendServiceImpl extends ServiceImpl<FriendMapper, Friend> impleme
         sendMessage.setSender(new IMUserInfo(session.getUserId(), session.getTerminal()));
         sendMessage.setData(msgInfo);
         sendMessage.setSendToSelf(true);
+        sendMessage.setSendResult(false);
+        sendMessage.setRouteKey(RouteKeyUtil.privateRouteKey(session.getUserId(), friendId));
         imClient.sendPrivateMessage(sendMessage);
     }
 

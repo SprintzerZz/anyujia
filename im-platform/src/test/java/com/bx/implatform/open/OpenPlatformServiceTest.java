@@ -219,7 +219,7 @@ class OpenPlatformServiceTest {
         assertThrows(GlobalException.class, () -> service.getContractEvidenceBundle(999L, 500L, 100));
 
         Map<String, Object> bundle = service.getContractEvidenceBundle(101L, 500L, 100);
-        verify(batchStore).flushPending();
+        verify(batchStore).flushConversation(101L, 202L);
 
         Map<String, Object> credit = (Map<String, Object>) bundle.get("landlordCredit");
         assertEquals("王**", credit.get("maskedName"));

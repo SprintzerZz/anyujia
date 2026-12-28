@@ -35,6 +35,20 @@ public final class IMRedisKey {
     }
 
     /**
+     * P1-R06 跨网关单调递增的连接代次计数器与当前权威活跃连接标识（与 userServerIdKey 共 slot）
+     */
+    public static final String IM_USER_CONN_SEQ = "im:user:conn_seq";
+    public static final String IM_USER_CONN_GEN = "im:user:conn_gen";
+
+    public static String userConnSeqKey(Long userId, Integer terminal) {
+        return String.join(":", IM_USER_CONN_SEQ, "{" + userId + "}", terminal.toString());
+    }
+
+    public static String userConnGenKey(Long userId, Integer terminal) {
+        return String.join(":", IM_USER_CONN_GEN, "{" + userId + "}", terminal.toString());
+    }
+
+    /**
      * 系统消息队列
      */
     public static final String IM_MESSAGE_SYSTEM_QUEUE = "im:message:system";

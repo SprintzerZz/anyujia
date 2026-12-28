@@ -1,0 +1,12 @@
+{
+  "accepted": 449999,
+  "received": 449999,
+  "matched_unique": 449999,
+  "distinct_sender_local_ids": 449999,
+  "duplicate_acceptances": 0,
+  "missing": 0,
+  "unexpected_unique_receipts": 0,
+  "duplicate_receipts": 0,
+  "out_of_order_unique_receipts": 0,
+  "summary_matches_trace": true
+}
